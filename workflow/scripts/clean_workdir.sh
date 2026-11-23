@@ -5,6 +5,12 @@
 # and audit trails, by deleting the bulky intermediates and every database the
 # workflow downloaded into the output tree.
 #
+# One file inside those databases is kept: the PROVENANCE.txt that each
+# mobilome download writes into its database folder (where the data came from,
+# when, and the checksum of what arrived). Before such a folder is deleted, its
+# PROVENANCE.txt is copied one level up under the folder's name:
+# 08.mobilome/iceberg_db/PROVENANCE.txt becomes 08.mobilome/iceberg_db_PROVENANCE.txt.
+#
 # Dry-run by default: with no flags it prints what it would delete and touches
 # nothing. Only --run deletes.
 #
@@ -378,6 +384,10 @@ case "$WORKFLOW" in
       # without a download: mobilome.icescan.dir, mobilome.tncentral.dir,
       # mobilome.iceberg.dir and mobilome.isosdb.dir. icescan_models comes from
       # EBI's https mirror of the ICEfinder2 bundle (~61 MB), not from GitHub.
+      #
+      # Each of the five folders holds a PROVENANCE.txt, the record of which
+      # release the results were made with. That file is copied out before its
+      # folder goes: see "Database records to keep" below the target lists.
       "08.mobilome/conjscan_models"
       "08.mobilome/icescan_models"
       "08.mobilome/iceberg_db"
@@ -523,6 +533,40 @@ for pattern in "${TARGETS[@]}"; do
   done
 done
 
+# ── Database records to keep (copied out before their folder is deleted) ─────
+# Each mobilome download rule (conjscan_models, icescan_models, tncentral_db,
+# iceberg_db and isosdb_db, in shared/80_mobilome.smk) writes a PROVENANCE.txt
+# into the database folder it fills: where the data came from, when it was
+# fetched, and the checksum and sequence count of what arrived. Most of those
+# addresses carry no version number, so this small file is the only record of
+# which release the results were made with (docs/about/licensing.md), and
+# deleting the folder would delete it too.
+#
+# So every folder on the list above that holds a PROVENANCE.txt has that file
+# copied one level up first, named after the folder:
+#   08.mobilome/iceberg_db/PROVENANCE.txt -> 08.mobilome/iceberg_db_PROVENANCE.txt
+# The test looks inside each folder rather than at a list of names, so a
+# database that starts writing a PROVENANCE.txt later is covered too.
+#
+# Why a copy beside the folder, rather than keeping the folder with only this
+# file in it: these folders are directory() outputs, and Snakemake judges a
+# directory output by whether the folder exists, not by what is inside it. A
+# later run would take the near-empty folder for a finished database, skip the
+# download, and fail at the first step that reads it. With the folder gone, a
+# later run fetches it again as usual, and the copy beside it is not a file the
+# workflow reads or writes.
+#
+# A copy left by an earlier clean-up is replaced: the folder deleted now holds
+# the record of the database the current results were made with.
+provenance_from=()
+provenance_to=()
+for path in "${to_delete[@]}"; do
+  if [[ -d "$path" && -f "$path/PROVENANCE.txt" ]]; then
+    provenance_from+=( "$path/PROVENANCE.txt" )
+    provenance_to+=( "${path}_PROVENANCE.txt" )
+  fi
+done
+
 # ── The zero-byte .snakemake_timestamp markers ───────────────────────────────
 # Snakemake drops one inside every directory() output to track whether that
 # directory is up to date. They are bookkeeping, not results: meaningless to
@@ -602,6 +646,16 @@ if (( ${#snakemake_workdir[@]} )); then
 fi
 echo
 
+# The database records saved from the folders above, listed in both modes like
+# everything else, so the preview shows what will be kept as well.
+if (( ${#provenance_from[@]} )); then
+  echo "Kept (copied out before its folder is deleted):"
+  for i in "${!provenance_from[@]}"; do
+    echo "  + ${provenance_from[$i]} -> ${provenance_to[$i]}"
+  done
+  echo
+fi
+
 # Flag the untouched .snakemake/ whenever there IS one and it was not opted
 # into, so its size is visible at exactly the moment someone is deciding what
 # to archive — otherwise it is the largest thing left and the easiest to miss.
@@ -613,6 +667,14 @@ if (( ! INCLUDE_SNAKEMAKE )) && [[ -d ".snakemake" ]]; then
 fi
 
 if [[ "$DO_RUN" -eq 1 ]]; then
+  # The database records are copied first. If a copy fails (a full disk, a
+  # folder you cannot write to), set -e at the top of the script stops it here,
+  # before anything has been deleted. --preserve=timestamps gives the copy the
+  # date of the original, which is when the database was fetched.
+  for i in "${!provenance_from[@]}"; do
+    cp --preserve=timestamps -- "${provenance_from[$i]}" "${provenance_to[$i]}"
+  done
+
   # All three arrays in one call, in the order they were listed. Overlap is
   # harmless: a timestamp marker inside a directory that is itself being deleted
   # no longer exists by the time rm reaches it, and -f makes that a no-op rather

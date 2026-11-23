@@ -641,6 +641,13 @@ the current layout and the four older ones it replaced, so output directories
 made before v2.0.0 can still be cleaned — see
 [Coming from v1](../getting-started/from-v1.md).
 
+One file is kept from the databases it deletes. Each mobilome database folder
+holds a `PROVENANCE.txt`, the only record of which release your results were made
+with (see [Optional layers](../mobilome/optional-layers.md#provenancetxt)). Before
+deleting such a folder, the script copies that file one level up under the
+folder's name: `08.mobilome/iceberg_db/PROVENANCE.txt` becomes
+`08.mobilome/iceberg_db_PROVENANCE.txt`. The preview lists these copies too.
+
 !!! warning "This is an archive step, not a between-runs tidy"
 
     It is deliberately aggressive. Re-running the workflow on a cleaned directory

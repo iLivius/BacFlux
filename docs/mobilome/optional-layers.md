@@ -350,8 +350,12 @@ Under those fields each file carries a few lines on why it exists and on the
 terms the data came under.
 
 Two practical uses. **Keep the file with the results** — it is the line a methods
-section needs, and it is the only record that exists. And **check it when two runs
-disagree**: a different checksum on the same URL is the first thing to rule out.
+section needs, and it is the only record that exists. The archive clean-up keeps
+it for you: before deleting a database folder, it copies the folder's
+`PROVENANCE.txt` beside it as `08.mobilome/<folder>_PROVENANCE.txt` (see
+[Cleaning up a finished project](../reference/running.md#cleaning-up-a-finished-project)).
+And **check it when two runs disagree**: a different checksum on the same URL is
+the first thing to rule out.
 
 `conjscan_models`, the module's always-on model fetch, writes one too,
 `08.mobilome/conjscan_models/PROVENANCE.txt`: the version requested and installed,
