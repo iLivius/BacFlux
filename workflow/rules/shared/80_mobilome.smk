@@ -1389,11 +1389,12 @@ if MOBILOME_RUN:
         # ── iceberg_db — fetch and index the curated ICE catalogue ──
         # Takes in: nothing from the workflow — URLs from the config, or a
         #           directory the user already holds.
-        # Does: fetch each .fas, concatenate, repair the deflines exactly as
-        #       tncentral_db does (the same defect, one record instead of 21 —
-        #       see the shell below), index as a v5 BLAST database, and record
-        #       provenance (ICEberg is versioned — 3.0, June 2023 — but the
-        #       download URLs are not, so the fetch date is worth keeping).
+        # Does: fetch each .fas (resuming after every dropped connection),
+        #       concatenate, repair the deflines exactly as tncentral_db does
+        #       (the same defect, one record instead of 21 — see the shell
+        #       below), index as a v5 BLAST database, and record provenance
+        #       (ICEberg is versioned — 3.0, June 2023 — but the download URLs
+        #       are not, so the fetch date is worth keeping).
         # Produces: the directory ICEBERG_DB_DIR, holding iceberg.fa, the BLAST
         #           index under the prefix iceberg_v5, and PROVENANCE.txt — the
         #           same arrangement as tncentral_db, and for the same reason:
@@ -1402,9 +1403,8 @@ if MOBILOME_RUN:
         # Consumed by: iceberg_blast. Fetched once and shared by all samples.
         #
         # No checksum key, unlike the ICEscan and TnCentral layers. Not an
-        # omission: ICEberg serves two files rather than one archive, and the
-        # larger is ~100 MB over a slow link that the rule has to be allowed to
-        # resume — so a single pinned digest is not the right instrument here.
+        # omission: ICEberg serves two files rather than one archive, so a
+        # single pinned digest is not the right instrument here.
         # PROVENANCE.txt records the observed sha256 of the concatenated FASTA
         # and the fetch date, which is what a methods section needs.
         # Where it runs: on the computer that runs Snakemake (localrule: True), so on
@@ -1450,9 +1450,78 @@ if MOBILOME_RUN:
                     : > {output.db_dir}/iceberg.fa
                     for url in {params.urls}; do
                         echo "Fetching $url"
-                        # ICE_seq_all.fas is ~100 MB and the server is slow, so allow
-                        # resuming rather than restarting a part-finished transfer.
-                        curl -sSL -C - -A "{params.user_agent}" -o {output.db_dir}/part.fas "$url"
+                        # ICE_seq_all.fas is ~100 MB, and the ICEberg server is slow and
+                        # drops connections part-way through it. One plain curl call
+                        # does not survive a dropped connection, and once this rule has
+                        # failed Snakemake deletes the half-downloaded file, so the
+                        # download has to pick up where it stopped HERE, inside the rule:
+                        #   * every new connection asks only for the bytes part.fas
+                        #     does not hold yet (-C -);
+                        #   * a server that does not answer within a minute, or a
+                        #     connection that slows below 1 KB/s for a minute, is given
+                        #     up and tried again the same way (--connect-timeout,
+                        #     --speed-limit, --speed-time), so one stuck connection
+                        #     cannot hold the run;
+                        #   * -f keeps an HTTP error page out of part.fas; a "416"
+                        #     answer to a resumed request (the file is already
+                        #     complete) adds nothing to it, and the curl this
+                        #     environment pins (8.21.0) does not count that as an
+                        #     error;
+                        #   * the rule waits 30 s between connections. It gives up when
+                        #     10 connections in a row add nothing to part.fas, or after
+                        #     200 connections for one file whatever they added: twice
+                        #     what the 100 MB file needs if every connection drops after
+                        #     ~1 MB, so a server that sends a little and then drops the
+                        #     connection, again and again, cannot keep the rule retrying
+                        #     for days either.
+                        # curl's own --retry is not used: it counts every attempt alike,
+                        # so it cannot give up quickly on a dead server and still allow
+                        # many attempts on one that keeps delivering.
+                        max_idle=10
+                        max_connections=200
+                        wait_seconds=30
+                        rm -f {output.db_dir}/part.fas
+                        idle=0
+                        connections=0
+                        while true; do
+                            # How much of the file part.fas holds before this
+                            # connection (0 until curl has written a first byte).
+                            bytes_before=0
+                            if [ -f {output.db_dir}/part.fas ]; then bytes_before=$(wc -c < {output.db_dir}/part.fas); fi
+                            connections=$((connections + 1))
+                            # curl ends with 0 once part.fas holds the whole file:
+                            # the download is done, so leave the loop.
+                            if curl -sSL -f -C - -A "{params.user_agent}" \
+                                    --connect-timeout 60 --speed-limit 1000 --speed-time 60 \
+                                    -o {output.db_dir}/part.fas "$url"; then
+                                break
+                            fi
+                            # This connection ended early. If it added bytes, the
+                            # count of empty connections starts again from 0; if it
+                            # added nothing, that count goes up by one.
+                            bytes_after=0
+                            if [ -f {output.db_dir}/part.fas ]; then bytes_after=$(wc -c < {output.db_dir}/part.fas); fi
+                            if [ "$bytes_after" -gt "$bytes_before" ]; then
+                                idle=0
+                            else
+                                idle=$((idle + 1))
+                            fi
+                            # Give up on a server that sends nothing...
+                            if [ "$idle" -ge "$max_idle" ]; then
+                                echo "ERROR: $max_idle connections in a row to $url added nothing" >&2
+                                echo "       ($bytes_after bytes so far; curl's messages above say why); giving up." >&2
+                                exit 1
+                            fi
+                            # ...or on one that never finishes, however much it sends.
+                            if [ "$connections" -ge "$max_connections" ]; then
+                                echo "ERROR: $url is still incomplete after $max_connections connections" >&2
+                                echo "       ($bytes_after bytes so far); giving up." >&2
+                                exit 1
+                            fi
+                            # Otherwise wait, then reconnect and ask for the missing bytes.
+                            echo "Connection $connections of at most $max_connections ended with $bytes_after bytes in part.fas (curl's message above says why); trying again in $wait_seconds s."
+                            sleep "$wait_seconds"
+                        done
                         # Reject an HTML error page, which would otherwise be
                         # indexed as an empty database that silently names nothing.
                         # Test that a defline appears near the START of the file

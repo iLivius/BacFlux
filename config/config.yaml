@@ -830,10 +830,16 @@ mobilome:
                                #   Concatenated into one BLAST database. NOTE the host:
                                #   the older bioinfo-mml.sjtu.edu.cn path 404s for
                                #   ICEberg 3.0 (it still serves ICEberg 2.0).
-                               #   ICE_seq_all.fas is ~100 MB and the server is slow.
+                               #   ICE_seq_all.fas is ~100 MB, and the server is slow
+                               #   and sometimes drops a connection part-way through a
+                               #   file. The download rule picks up where each
+                               #   connection stopped, and gives up when 10 connections
+                               #   in a row add nothing or after 200 for one file. If
+                               #   it gives up, download the two files yourself and
+                               #   set `dir` below to their folder;
+                               #   docs/mobilome/optional-layers.md shows how.
                                #   NO sha256 KEY HERE, unlike icescan and tncentral:
-                               #   this is two files rather than one archive, and the
-                               #   big one has to be resumable over a slow link, so a
+                               #   this is two files rather than one archive, so a
                                #   single pinned digest is the wrong instrument. The
                                #   observed checksum of the concatenated FASTA and the
                                #   fetch date land in iceberg_db/PROVENANCE.txt, which

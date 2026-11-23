@@ -112,7 +112,8 @@ Three things come from the computer instead, and BacFlux never installs them:
   a download — and, unless their own environment happens to include one, take them
   from the system `PATH`. The complete list is `awk`, `basename`, `cat`, `chmod`,
   `cp`, `cut`, `date`, `dirname`, `find`, `grep`, `head`, `ln`, `ls`, `md5sum`,
-  `mkdir`, `mv`, `rm`, `sed`, `sha256sum`, `sort`, `tail`, `tee`, `tr` and `wc`.
+  `mkdir`, `mv`, `rm`, `sed`, `sha256sum`, `sleep`, `sort`, `tail`, `tee`, `tr`
+  and `wc`.
   They belong to the coreutils, findutils, grep, sed and awk packages of every Linux
   installation; only a stripped-down system, such as a minimal container image, may
   lack some of them.

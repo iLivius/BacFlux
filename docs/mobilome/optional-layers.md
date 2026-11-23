@@ -199,8 +199,34 @@ mobilome:
 
 Note the host: the older `bioinfo-mml.sjtu.edu.cn` path 404s for ICEberg 3.0,
 because it still serves ICEberg 2.0 — which is exactly why a stale URL kept
-looking plausible. `ICE_seq_all.fas` is around 100 MB and the server is slow, so
-the download rule is allowed to resume a part-finished transfer.
+looking plausible.
+
+`ICE_seq_all.fas` is around 100 MB, and the server is slow and sometimes drops a
+connection part-way through a file. So the download rule picks up where each
+connection stopped: the next one asks only for the bytes still missing, and a
+server that does not answer within a minute, or a connection that falls below
+1 KB/s for a minute, is given up and tried again the same way.
+`logs/mobilome_iceberg_db.log` records each stop with the bytes received so far.
+The rule waits 30 seconds between connections and gives up when ten in a row add
+nothing, or after 200 connections for one file. Relaunching then downloads both
+files again from the beginning, so if the server keeps failing, download the two
+files yourself:
+
+```bash
+wget -c --timeout=60 -P /db/iceberg3 https://tool2-mml.sjtu.edu.cn/ICEberg3/data/download/ICE_seq_all.fas
+wget -c --timeout=60 -P /db/iceberg3 https://tool2-mml.sjtu.edu.cn/ICEberg3/data/download/IME_seq_all.fas
+```
+
+When a connection drops, or sends nothing for a minute (`--timeout=60`; wget's own
+default is 15 minutes), wget asks for the rest by itself, up to 20 attempts in all.
+If a command still stops with an error, run it again: `-c` continues from the bytes
+already on disk. Then set `mobilome.iceberg.dir: /db/iceberg3`. The rule joins every
+`.fas` file in that folder (so keep only these two there) and repairs and indexes
+the result exactly as after its own download. `PROVENANCE.txt` then names the
+folder rather than the URLs, and its `fetched` date is the day the rule read that
+folder, so note where and when you downloaded the files. The `iceberg_db` folder of
+an earlier BacFlux run works as `dir` as well; the `PROVENANCE.txt` inside it keeps
+that run's source and date.
 
 `min_overlap_fraction` is lenient next to the transposon cascade on purpose. ICEs
 are mosaic and their cargo varies between strains, so demanding near-completeness

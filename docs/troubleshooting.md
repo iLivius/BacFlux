@@ -348,6 +348,13 @@ with a 200 and would otherwise be indexed as an empty database that silently nam
 nothing — so each one stops with an error and prints the first bytes it received.
 Turning those layers on is covered in
 [Optional layers](mobilome/optional-layers.md#what-the-download-rules-do-besides-downloading).
+Rule `iceberg_db` can also stop with `connections in a row to … added nothing` or
+`still incomplete after 200 connections` at the end of its log,
+`logs/mobilome_iceberg_db.log`: the ICEberg server sometimes drops connections, the
+rule asks for the rest after each one, and it gives up when ten in a row bring no new
+bytes or after 200 for one file. If the curl lines above that message say
+`returned error: 404`, the address is wrong instead: check the host. Both cases are
+covered under [ICEberg 3.0](mobilome/optional-layers.md#iceberg-30).
 
 ## ONT adapter trimming and the adapter screen
 
