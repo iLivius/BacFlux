@@ -173,6 +173,44 @@ would fail partway through the run. Ask whoever owns that directory to make it
 readable (chmod -R a+r), or point at a copy you own.
 ```
 
+## A download from Zenodo fails with `403 Forbidden`
+
+!!! warning "Symptom"
+
+    A database download stops at once, and its log ends in wget's
+    `ERROR 403: Forbidden.` Four of the workflow's downloads come from zenodo.org
+    unless you point at a copy you hold: dbCAN (rule `cazyme_db_download`,
+    `logs/cazyme_db_download.log`), CheckV (`checkv_db`, `logs/checkv_db.log`),
+    geNomad (`genomad_db`, `logs/genomad_db.log`) and EcoFoldDB (`trait_db`,
+    `logs/trait_db.log`).
+
+**Cause.** Zenodo has refused requests from the internet address your computer
+reaches it from. Zenodo blocks an address when automated requests from it threaten
+the service for other users
+([Why is my IP address blocked?](https://support.zenodo.org/help/en-gb/13-policies/29-why-is-my-ip-address-blocked)).
+Many institutes reach the internet through one shared public address, so the
+traffic behind the block may not be yours, and the block then covers every computer
+behind that address. To confirm it, run `curl -s` on the link named in the log, from
+the same computer: a blocked address gets a short page saying that access has been
+restricted because of unusual traffic from your network, with a reference code.
+
+**Fix.** A block can be lifted after a while, so try again later first. If the
+download keeps failing, there are two ways out, and the second does not depend on
+Zenodo at all.
+
+- **Ask Zenodo to lift the block.** Write to support@zenodo.org with your public IP
+  address (your IT staff know it), the times of the failed downloads and the
+  reference code from the 403 page. Copy your IT staff in: if the traffic comes from
+  another computer at your site, they are the ones who can find it.
+- **Use a copy you hold.** Download the archive on a computer that can reach Zenodo,
+  check it against the checksum the rule would have checked (the `.sha256` file
+  beside the dbCAN and CheckV archives, `links.genomad_md5` and `links.ecofolddb_md5`
+  for geNomad and EcoFoldDB), unpack it, and set the matching key:
+  `directories.dbcan_db`, `directories.checkv_db`, `directories.genomad_db` or
+  `directories.ecofolddb_db`. The download is then skipped. Which folder each key
+  wants is under
+  [Pointing at a copy you already hold](getting-started/databases.md#pointing-at-a-copy-you-already-hold).
+
 ## `medaka_model: auto` cannot infer a model
 
 !!! warning "Symptom"
