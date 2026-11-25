@@ -1416,10 +1416,12 @@ if MOBILOME_RUN:
             params:
                 urls = " ".join(ICEBERG_URLS),
                 local_dir = ICEBERG_LOCAL,
-                # The same browser user-agent tncentral_db sends — see the bot-block
-                # note there for what that is working around.
-                user_agent = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                              "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"),
+            # wget, which this rule downloads with, is already in this environment
+            # although tncentral.yaml does not name it: BLAST's entrez-direct
+            # needs it, so tncentral.linux-64.pin.txt installs wget 1.25.0.
+            # Listing it in the yaml would only rebuild the environment for the
+            # four other rules that share it. miscellaneous/test_download_rules.py
+            # fails if a regenerated pin list ever drops wget.
             conda:
                 "../../envs/tncentral.yaml"
             log:
@@ -1451,22 +1453,25 @@ if MOBILOME_RUN:
                     for url in {params.urls}; do
                         echo "Fetching $url"
                         # ICE_seq_all.fas is ~100 MB, and the ICEberg server is slow and
-                        # drops connections part-way through it. One plain curl call
+                        # drops connections part-way through it. One plain wget call
                         # does not survive a dropped connection, and once this rule has
                         # failed Snakemake deletes the half-downloaded file, so the
                         # download has to pick up where it stopped HERE, inside the rule:
                         #   * every new connection asks only for the bytes part.fas
-                        #     does not hold yet (-C -);
+                        #     does not hold yet (-c);
                         #   * a server that does not answer within a minute, or a
-                        #     connection that slows below 1 KB/s for a minute, is given
-                        #     up and tried again the same way (--connect-timeout,
-                        #     --speed-limit, --speed-time), so one stuck connection
-                        #     cannot hold the run;
-                        #   * -f keeps an HTTP error page out of part.fas; a "416"
-                        #     answer to a resumed request (the file is already
-                        #     complete) adds nothing to it, and the curl this
-                        #     environment pins (8.21.0) does not count that as an
-                        #     error;
+                        #     connection that sends nothing for a minute, is given up
+                        #     and tried again the same way (--timeout=60), so one stuck
+                        #     connection cannot hold the run. A connection that keeps
+                        #     sending a few bytes is not cut: wget has no minimum
+                        #     speed, so such a connection runs until the server drops it;
+                        #   * wget keeps an HTTP error page out of part.fas, and when
+                        #     a resumed request finds the file already complete it says
+                        #     so and ends without an error;
+                        #   * an answer of 403 (the server refuses this computer) or 404
+                        #     (no such file) stops the rule at once: asking again does
+                        #     not change either, so retrying would only add requests
+                        #     the server has already refused;
                         #   * the rule waits 30 s between connections. It gives up when
                         #     10 connections in a row add nothing to part.fas, or after
                         #     200 connections for one file whatever they added: twice
@@ -1474,9 +1479,11 @@ if MOBILOME_RUN:
                         #     ~1 MB, so a server that sends a little and then drops the
                         #     connection, again and again, cannot keep the rule retrying
                         #     for days either.
-                        # curl's own --retry is not used: it counts every attempt alike,
-                        # so it cannot give up quickly on a dead server and still allow
-                        # many attempts on one that keeps delivering.
+                        # wget's own retries are switched off (--tries=1): they count
+                        # every attempt alike, so they cannot give up quickly on a dead
+                        # server and still allow many attempts on one that keeps
+                        # delivering. wget is the tool the workflow's other database
+                        # downloads use too (dbCAN, CheckV, geNomad, EcoFoldDB).
                         max_idle=10
                         max_connections=200
                         wait_seconds=30
@@ -1485,16 +1492,34 @@ if MOBILOME_RUN:
                         connections=0
                         while true; do
                             # How much of the file part.fas holds before this
-                            # connection (0 until curl has written a first byte).
+                            # connection (0 until wget has written a first byte).
                             bytes_before=0
                             if [ -f {output.db_dir}/part.fas ]; then bytes_before=$(wc -c < {output.db_dir}/part.fas); fi
                             connections=$((connections + 1))
-                            # curl ends with 0 once part.fas holds the whole file:
+                            # One connection. wget's messages go to attempt.log first,
+                            # so that its answer can be read below, then into this
+                            # rule's log. --progress=dot:giga prints one dot per
+                            # megabyte instead of one per kilobyte.
+                            wget_status=0
+                            wget -c --tries=1 --timeout=60 --progress=dot:giga \
+                                -O {output.db_dir}/part.fas "$url" \
+                                > {output.db_dir}/attempt.log 2>&1 || wget_status=$?
+                            cat {output.db_dir}/attempt.log
+                            # wget ends with 0 once part.fas holds the whole file:
                             # the download is done, so leave the loop.
-                            if curl -sSL -f -C - -A "{params.user_agent}" \
-                                    --connect-timeout 60 --speed-limit 1000 --speed-time 60 \
-                                    -o {output.db_dir}/part.fas "$url"; then
+                            if [ "$wget_status" -eq 0 ]; then
                                 break
+                            fi
+                            # A refused (403) or missing (404) file stays that way
+                            # however often it is asked for, so stop at once. wget
+                            # writes the answer as "ERROR 403: Forbidden." and
+                            # "ERROR 404: Not Found."
+                            if grep -q 'ERROR 40[34]' {output.db_dir}/attempt.log; then
+                                echo "ERROR: $url answered $(grep -o 'ERROR 40[34][^.]*' {output.db_dir}/attempt.log | tail -n 1)." >&2
+                                echo "       Asking again would not change that, so the rule stops here." >&2
+                                echo "       404: check the address. 403: the server refuses this computer" >&2
+                                echo "       (see the troubleshooting page), or download the files elsewhere and set dir." >&2
+                                exit 1
                             fi
                             # This connection ended early. If it added bytes, the
                             # count of empty connections starts again from 0; if it
@@ -1509,7 +1534,7 @@ if MOBILOME_RUN:
                             # Give up on a server that sends nothing...
                             if [ "$idle" -ge "$max_idle" ]; then
                                 echo "ERROR: $max_idle connections in a row to $url added nothing" >&2
-                                echo "       ($bytes_after bytes so far; curl's messages above say why); giving up." >&2
+                                echo "       ($bytes_after bytes so far; wget's messages above say why); giving up." >&2
                                 exit 1
                             fi
                             # ...or on one that never finishes, however much it sends.
@@ -1519,7 +1544,7 @@ if MOBILOME_RUN:
                                 exit 1
                             fi
                             # Otherwise wait, then reconnect and ask for the missing bytes.
-                            echo "Connection $connections of at most $max_connections ended with $bytes_after bytes in part.fas (curl's message above says why); trying again in $wait_seconds s."
+                            echo "Connection $connections of at most $max_connections ended with $bytes_after bytes in part.fas (wget's message above says why); trying again in $wait_seconds s."
                             sleep "$wait_seconds"
                         done
                         # Reject an HTML error page, which would otherwise be
@@ -1534,7 +1559,7 @@ if MOBILOME_RUN:
                             exit 1
                         fi
                         cat {output.db_dir}/part.fas >> {output.db_dir}/iceberg.fa
-                        rm -f {output.db_dir}/part.fas
+                        rm -f {output.db_dir}/part.fas {output.db_dir}/attempt.log
                     done
                     SOURCE="{params.urls}"
                 fi

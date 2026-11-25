@@ -202,13 +202,15 @@ because it still serves ICEberg 2.0 — which is exactly why a stale URL kept
 looking plausible.
 
 `ICE_seq_all.fas` is around 100 MB, and the server is slow and sometimes drops a
-connection part-way through a file. So the download rule picks up where each
-connection stopped: the next one asks only for the bytes still missing, and a
-server that does not answer within a minute, or a connection that falls below
-1 KB/s for a minute, is given up and tried again the same way.
+connection part-way through a file. So the download rule, which uses `wget`, picks
+up where each connection stopped: the next one asks only for the bytes still
+missing, and a server that does not answer within a minute, or a connection that
+sends nothing for a minute, is given up and tried again the same way.
 `logs/mobilome_iceberg_db.log` records each stop with the bytes received so far.
 The rule waits 30 seconds between connections and gives up when ten in a row add
-nothing, or after 200 connections for one file. Relaunching then downloads both
+nothing, or after 200 connections for one file. An answer of 403 (the server
+refuses this computer) or 404 (no such file) stops it at once, because asking again
+would not change either. Relaunching after any of these downloads both
 files again from the beginning, so if the server keeps failing, download the two
 files yourself:
 
@@ -227,6 +229,25 @@ folder rather than the URLs, and its `fetched` date is the day the rule read tha
 folder, so note where and when you downloaded the files. The `iceberg_db` folder of
 an earlier BacFlux run works as `dir` as well; the `PROVENANCE.txt` inside it keeps
 that run's source and date.
+
+**A second source.** The same two files, exactly as the ICEberg server sent them on
+22 November 2026, are kept as an unmodified snapshot on Zenodo, record
+[24465456](https://zenodo.org/records/24465456), which the BacFlux author published
+because the official server is often unreachable. Like ICEberg itself, the record
+grants no licence, and it asks you to cite ICEberg 3.0. To use it, list its two files
+under `urls`:
+
+```yaml
+mobilome:
+  iceberg:
+    urls:
+      - https://zenodo.org/records/24465456/files/ICE_seq_all.fas
+      - https://zenodo.org/records/24465456/files/IME_seq_all.fas
+```
+
+The rule builds the same database from either source, with the same checksum in
+`PROVENANCE.txt`. The snapshot does not follow later changes on the ICEberg server,
+which dates the two files 19 March and 13 June 2025.
 
 `min_overlap_fraction` is lenient next to the transposon cascade on purpose. ICEs
 are mosaic and their cargo varies between strains, so demanding near-completeness
@@ -416,7 +437,8 @@ ICEberg and `isosdb_db` for ISOSDB. So does a folder of the files as downloaded:
 **Network and environments.** `icescan_models` takes `wget` and `tar` from
 `workflow/envs/download.yaml`, the small environment the CARD and dbCAN downloads also
 use. The other three download rules, and the BLAST searches that follow them, share
-one small conda environment carrying BLAST, `curl` and `unzip`, built on first use.
+one small conda environment carrying BLAST, `curl`, `wget` and `unzip`, built on
+first use: TnCentral and ISOSDB are fetched with `curl`, ICEberg with `wget`.
 The ISOSDB read mapping uses the same BBMap environment the CARD analysis already
 builds. Every download rule is a local rule, so on a cluster it runs on the computer
 that runs Snakemake.

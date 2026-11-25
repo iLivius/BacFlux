@@ -390,9 +390,12 @@ Rule `iceberg_db` can also stop with `connections in a row to … added nothing`
 `still incomplete after 200 connections` at the end of its log,
 `logs/mobilome_iceberg_db.log`: the ICEberg server sometimes drops connections, the
 rule asks for the rest after each one, and it gives up when ten in a row bring no new
-bytes or after 200 for one file. If the curl lines above that message say
-`returned error: 404`, the address is wrong instead: check the host. Both cases are
-covered under [ICEberg 3.0](mobilome/optional-layers.md#iceberg-30).
+bytes or after 200 for one file. It stops at once, after one request, when its log
+shows `answered ERROR 404: Not Found` (the address is wrong: check the host) or
+`answered ERROR 403: Forbidden` (the server refuses this computer; for zenodo.org see
+[A download from Zenodo fails with `403 Forbidden`](#a-download-from-zenodo-fails-with-403-forbidden)).
+All these cases are covered under
+[ICEberg 3.0](mobilome/optional-layers.md#iceberg-30).
 
 ## ONT adapter trimming and the adapter screen
 

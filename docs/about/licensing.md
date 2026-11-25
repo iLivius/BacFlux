@@ -138,7 +138,10 @@ the file is what was read for the row above.
 
     TnCentral and ICEberg publish no terms of use. That is an absence of a
     statement, not a grant. Both layers are opt-in, neither is fetched unless
-    you configure a source, and BacFlux redistributes neither.
+    you configure a source, and BacFlux redistributes neither. For ICEberg, the
+    documentation also names an unmodified snapshot on Zenodo, which the BacFlux
+    author published because the official server is often unreachable; that
+    record grants no licence either.
 
 ## ISfinder is not wired in
 

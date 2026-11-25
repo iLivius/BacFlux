@@ -125,8 +125,8 @@ no `tar` — so BacFlux provides them:
 - `wget`, `tar`, `gzip` and `bzip2` come from `workflow/envs/download.yaml` (PhiX,
   CARD, dbCAN, the ICEscan models, EcoFoldDB) or from the tool's own environment
   (geNomad, VirSorter2, CheckV);
-- `curl` and `unzip` come from `workflow/envs/tncentral.yaml`, for the optional
-  mobilome layers (TnCentral, ICEberg, ISOSDB);
+- `curl`, `wget` and `unzip` come from `workflow/envs/tncentral.yaml`, for the
+  optional mobilome layers (TnCentral and ISOSDB with `curl`, ICEberg with `wget`);
 - the CheckM package downloads its reference data (about 275 MB) while conda builds
   its environment, using the `wget`, `tar` and `gzip` in `workflow/envs/checkm.yaml`;
   building that environment therefore needs internet.

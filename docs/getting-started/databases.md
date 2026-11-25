@@ -277,7 +277,7 @@ hold, and all five write a `PROVENANCE.txt` recording what actually arrived. See
 **Downloads bring their own tools.** The rules that fetch and unpack a database take
 `wget`, `tar`, `gzip` and `bzip2` from `workflow/envs/download.yaml`, or from the
 tool's own environment for geNomad, VirSorter2 and CheckV; the mobilome layers fetch
-with `curl` and `unzip` from theirs. The computer needs nothing beyond the standard
+with `curl`, `wget` and `unzip` from theirs. The computer needs nothing beyond the standard
 Unix utilities ([Installation](installation.md)).
 
 **A wrong required path is not always caught at parse time.** The five

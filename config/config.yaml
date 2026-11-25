@@ -834,10 +834,14 @@ mobilome:
                                #   and sometimes drops a connection part-way through a
                                #   file. The download rule picks up where each
                                #   connection stopped, and gives up when 10 connections
-                               #   in a row add nothing or after 200 for one file. If
-                               #   it gives up, download the two files yourself and
-                               #   set `dir` below to their folder;
-                               #   docs/mobilome/optional-layers.md shows how.
+                               #   in a row add nothing or after 200 for one file, and
+                               #   at once on a 403 or 404 answer. If it gives up,
+                               #   download the two files yourself and set `dir`
+                               #   below to their folder;
+                               #   docs/mobilome/optional-layers.md shows how. The same
+                               #   two files, unmodified (22 Nov 2026), are also on
+                               #   Zenodo: https://zenodo.org/records/24465456 - list
+                               #   its two file links here instead if the server fails.
                                #   NO sha256 KEY HERE, unlike icescan and tncentral:
                                #   this is two files rather than one archive, so a
                                #   single pinned digest is the wrong instrument. The
