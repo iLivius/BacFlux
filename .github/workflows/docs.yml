@@ -42,7 +42,10 @@ permissions:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # A fixed Ubuntu release, as in tests.yml, rather than ubuntu-latest, which
+    # GitHub moves to each new release: the build then changes only when this
+    # line does.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
