@@ -1424,7 +1424,8 @@ def test_profile_hit_confidence_cap_survives_the_boundary_pass(tmp_path):
         extra=["--conjscan-hmmer-dir", str(hmmer_dir), "--min-element-bp", "1000"],
     )
     assert len(rows) == 1
-    # All four anchor classes are present here, so without the cap this would be
+    # All four conjugation anchor classes (every class but the AICE translocase)
+    # are present here, so without the cap this would be
     # a 'high' call — which is precisely the misleading output being prevented.
     assert rows[0]["n_anchor_classes"] == "4"
     assert rows[0]["evidence_level"] == "profile_hits_only"
@@ -2035,8 +2036,8 @@ def test_widening_that_stays_clear_of_the_contig_ends_keeps_its_confidence(tmp_p
 def test_strict_mode_requires_a_trna_boundary_for_high(tmp_path):
     """--require-trna-boundary-for-high applies the strict Phase 6 rule.
 
-    Same evidence as test_ice_needs_all_three_anchor_classes — all four anchor
-    classes, intact machinery, one contig — but no genome, so the element's ends
+    Same evidence as test_ice_needs_all_three_anchor_classes — all four conjugation
+    anchor classes, intact machinery, one contig — but no genome, so the element's ends
     were never resolved. By default that is reported in boundary_method and the
     call stays high; in strict mode it caps the call at medium.
 

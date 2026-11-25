@@ -192,8 +192,8 @@ no assembled system (`evidence_level=profile_hits_only`). Both arms, re-run with
 v2.1.0 code and models, give the same calls at the same coordinates.
 
 **_B. subtilis_ 168 → ICE*Bs1*, a real element ICEberg has not catalogued.** Called at
-529,362–549,932, so 20,571 bp against an element of about 20.5 kb; all four anchor
-classes present; a MOBT relaxase; and the boundary resolved by a tRNA-anchored *att*
+529,362–549,932, so 20,571 bp against an element of about 20.5 kb; all four
+conjugation anchor classes present; a MOBT relaxase; and the boundary resolved by a tRNA-anchored *att*
 site at a tRNA-Leu, which is where ICE*Bs1* is known to integrate. Bakta independently
 annotated the integrase as "ICE*Bs1* integrase". This is the best-evidenced single
 call in the whole validation.

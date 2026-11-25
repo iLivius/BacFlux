@@ -433,7 +433,7 @@ algorithms (MAP: vmatch plus an ICEfinder2-derived refiner; BacFlux: its own
 exact maximal-repeat search). Because boundary refinement is the genuinely
 independent layer (§0), this agreement is real evidence, and what it evidences is
 that **ICEBs1 is a real element that ICEberg has not catalogued**: 20,571 bp
-against a ~20.5 kb element, all four anchor classes present, and the boundary
+against a ~20.5 kb element, all four conjugation anchor classes present, and the boundary
 resolved by a tRNA-anchored att site at tRNA-Leu(gag) — ICEBs1 integrates at
 *trnS-leu2*. Bakta independently names the integrase "ICEBs1 integrase".
 

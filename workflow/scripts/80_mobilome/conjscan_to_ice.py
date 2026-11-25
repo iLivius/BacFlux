@@ -671,9 +671,8 @@ PROFILE_COVERAGE_INTACT_MIN = 0.7
 # on several independent pieces of evidence rather than one hit.
 #
 # Counted against ANCHOR_CLASS_ORDER, so the ceiling is FIVE, not four — the AICE
-# translocase is a class of its own. The cap sentence assess_confidence writes
-# into the audit file still names only the four conjugation classes, which is
-# right for every conjugative call and understates an AICE one.
+# translocase is a class of its own, and the cap sentence assess_confidence
+# writes into the audit file names all five.
 MIN_ANCHOR_CLASSES_FOR_HIGH = 3
 
 
@@ -2507,8 +2506,9 @@ def assess_confidence(n_anchor_classes, machinery_intact, spans_contigs, at_cont
 
     if n_anchor_classes < MIN_ANCHOR_CLASSES_FOR_HIGH:
         caps.append(("medium", "few_anchor_classes", (
-            f"only {n_anchor_classes} of the four anchor classes "
-            f"(integrase / relaxase / coupling protein / T4SS) are present; "
+            f"only {n_anchor_classes} of the five anchor classes "
+            f"(integrase / relaxase / coupling protein / T4SS / AICE translocase) "
+            f"are present; "
             f"{MIN_ANCHOR_CLASSES_FOR_HIGH} are required for high confidence."
         )))
 

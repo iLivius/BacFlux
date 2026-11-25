@@ -533,8 +533,8 @@ the same genomes gave five calls: the same two plus three low-confidence
 secretion profile hits with no assembled system.
 
 *B. subtilis* 168 → **ICE*Bs1*, a real element**, and the best-evidenced call in this
-validation: 529,362–549,932 (20,571 bp; ICE*Bs1* is ~20.5 kb), all four anchor
-classes, MOBT relaxase (NicK), boundary resolved by a tRNA-anchored att at
+validation: 529,362–549,932 (20,571 bp; ICE*Bs1* is ~20.5 kb), all four conjugation
+anchor classes, MOBT relaxase (NicK), boundary resolved by a tRNA-anchored att at
 **tRNA-Leu(gag)** — ICE*Bs1* integrates at *trnS-leu2* — and Bakta annotated the
 integrase literally as "ICE*Bs1* integrase". ICEberg has no entry for NC_000964.3.
 
