@@ -24,9 +24,10 @@ How the sequence is found (subcommand scan)
    ligation, native and rapid adapters of the kit 14 chemistry share it (ONT Chemistry Technical
    Document, section 15). A read holding the core exactly is "anchored". Reads whose adapter
    carries a basecalling error in the core are missed, so the share of anchored reads is a lower
-   bound. Older kits use other adapters: the RBK004 rapid adapter ends in TTCGTTCAGTTACG and
-   then the rapid flank, without the core's last six bases, so its reads are never anchored and
-   step 5 finds them.
+   bound. Reads from rapid kits are not anchored, whatever the kit generation: the RBK004 rapid
+   adapter ends in TTCGTTCAGTTACG and then the rapid flank, without the core's last six bases,
+   and none of the 19,091 reads of SRR30870266 (SQK-RBK004, R9.4.1) and none of the 70,147
+   reads of ERR16717241 (SQK-RBK114, kit 14) held the core. Step 5 finds their barcodes.
 2. What follows the adapter. In a barcoded library every anchored read continues with a barcode
    block (native barcoding: AAGGTTAA, the 24 bp barcode, CAGCACCT: 40 bp). In a library without
    barcodes it continues straight into the genome, which differs from read to read. For block

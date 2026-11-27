@@ -23,7 +23,7 @@ sequence afterwards, in all four modes.
 
     | | |
     |---|---|
-    | **adapter** | the short synthetic DNA that brings a molecule to the nanopore; the kit 14 ligation, native and rapid adapters share the top strand `CCTGTACTTCGTTCAGTTACGTATTGCT` |
+    | **adapter** | the short synthetic DNA that brings a molecule to the nanopore; ONT lists the top strand `CCTGTACTTCGTTCAGTTACGTATTGCT` for the kit 14 ligation, native and rapid adapters, but reads from rapid kits do not carry its 20 bp core intact (step 1) |
     | **barcode block** | in a barcoded library, the barcode with its two flanks: for native barcoding `AAGGTTAA`, the 24 bp barcode and `CAGCACCT` (40 bp); for rapid barcoding `GCTTGGGTGTTTAACC`, the 24 bp barcode and a 50 bp constant sequence (90 bp) |
     | **Mu end** | that 50 bp constant sequence: the right end of phage Mu, identical to the last 50 bp of the Mu genome (NC_000929.1) |
     | **trimmed sequence** | what fastplong removes from the reads of one sample |
@@ -77,9 +77,11 @@ isolate.
 1. **The adapter.** The first 150 bp of every read are searched for the 20 bp core of the
    adapter top strand, `TTCGTTCAGTTACGTATTGC`. The core must match exactly, so reads whose
    adapter carries a basecalling error there are not counted, and the share of reads with the
-   adapter is a lower bound. Older kits use other adapters: the RBK004 rapid adapter ends in
-   `TTCGTTCAGTTACG` and then the rapid flank, without the core's last six bases, so its reads
-   are found by step 4 instead.
+   adapter is a lower bound. Reads from rapid kits do not hold the core intact, whatever the
+   kit generation: the RBK004 rapid adapter ends in `TTCGTTCAGTTACG` and then the rapid flank,
+   without the core's last six bases, and in the [public runs scanned](#public-runs-scanned)
+   none of the 19,091 SQK-RBK004 reads (R9.4.1) and none of the 70,147 SQK-RBK114 reads
+   (kit 14) held it. Their barcodes are found by step 4 instead.
 2. **The block after the adapter.** In a barcoded library most reads continue after the
    adapter with the same barcode block; in a library without barcodes they continue into the
    genome, which differs from read to read. BacFlux takes the longest block, up to 120 bp, that
