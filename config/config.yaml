@@ -413,8 +413,13 @@ parameters:
   #
   # And `auto` for the model reads the basecaller name out of the FASTQ headers,
   # so it fails outright on reads that carry no basecaller tag — common in public
-  # or re-headered data. Name the model explicitly for such a dataset.
-  # Both traps are also explained in docs/reference/configuration.md.
+  # or re-headered data — and on every R9.4.1 read, because the bacterial model it
+  # asks for exists only for R10.4.1 reads. Name the model explicitly for such a
+  # dataset, for the flow cell the reads come from: r1041_... models for R10.4.1
+  # flow cells (Kit 14), r941_... models for R9.4.1 (for example r941_min_hac_g507).
+  # A model for the wrong flow cell adds errors; when the read headers name the
+  # basecaller, a mismatch prints a WARNING as the run starts.
+  # These traps are also explained in docs/reference/configuration.md.
   nanopore:                    # read only when mode == nanopore
     flye_input_mode: auto      # Options: auto | nano-raw | nano-hq
     medaka_model: auto         # auto/TRUE/empty = infer from FASTQ headers; FALSE = skip Medaka; else an explicit model name

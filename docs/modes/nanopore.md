@@ -118,8 +118,8 @@ job itself needs no internet.
 
 | `medaka_model` | Effect |
 |---|---|
-| `auto` (default) | infer from the FASTQ headers; fails with suggestions if they carry no tag |
-| an explicit name | validated against the installed model list |
+| `auto` (default) | infer from the FASTQ headers; fails with suggestions if they carry no tag, and for every R9.4.1 read, since the bacterial model exists only for R10.4.1 reads |
+| an explicit name | validated against the installed model list; as the run starts, compared with the flow cell the read headers name, with a warning when they differ ([why](../methods_medaka_model.md#start-up-check-against-the-read-headers)) |
 | `false` | Medaka is skipped, and the rule is not defined at all |
 
 Which model `auto` resolves to, why it is the bacterial variant, and when to pin a

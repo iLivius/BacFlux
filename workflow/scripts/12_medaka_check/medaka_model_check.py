@@ -55,17 +55,34 @@ written), and the polishing job reads them from there. When the weights
 cannot be fetched, the check stops the run with Medaka's own message, before
 the assembler starts.
 
+Choosing by flow cell, and the start-up warning
+-----------------------------------------------
+Medaka's models are trained on reads from one kind of flow cell (R9.4.1,
+R10.4.1, ...), so the flow cell the reads come from decides the model. Every
+failure message that asks the user to name a model therefore starts with
+FLOWCELL_GUIDE, which says how to choose by flow cell.
+
+The same file holds the start-up warning that 00_common.smk (section 9c) runs
+when medaka_model names a model: header_flowcell_warning() compares the flow
+cell that model is for with the one the basecaller wrote into the headers of
+each sample's first 100 reads, and returns a warning line when they differ. It
+never stops the run, and rule check_medaka_model does not use it.
+
 Runs inside the Medaka conda env, so `medaka` is on PATH. Only
 list_available_models(), resolve_from_reads() and download_model() call the tool; the parsing,
 tokenising and suggesting are kept free of it so they can be unit-tested with
-no Medaka installed (test_medaka_model_check.py).
+no Medaka installed (test_medaka_model_check.py). 00_common.smk loads the file
+outside that env, while Snakemake reads the workflow; the start-up warning uses
+only the Python standard library.
 """
 
 import argparse
+import gzip
 import os
 import re
 import subprocess
 import sys
+import zlib
 
 
 # ── Medaka calls (the only functions that touch the tool) ────────────────────
@@ -235,21 +252,159 @@ def suggest(bad_model, available):
     )
 
 
+# ── Choosing a model by flow cell: the guide every failure message carries ───
+# Medaka's models are trained on reads from one kind of flow cell, so a model made
+# for another flow cell "corrects" the reads towards the wrong error pattern. On
+# the public R9.4.1 reads of K. pneumoniae TUM24772 (SRR30870266), polishing with
+# the R10.4.1 bacterial model left 115 pseudogenes in the Bakta annotation, and
+# r941_min_hac_g507 left 37 (docs/methods_medaka_model.md, "Reads from R9.4.1
+# flow cells"). Auto mode cannot pick a model for R9.4.1 reads at all: the
+# bacterial model it asks for exists only for R10.4.1 reads basecalled in hac or
+# sup mode. So whoever reads one of these failure messages is about to choose a
+# model by hand from a table of some fifty, and this guide comes before the table
+# so that the flow cell is the first thing they check.
+FLOWCELL_GUIDE = (
+    "Choose the model by the flow cell the reads come from:\n"
+    "  R10.4.1 flow cells (Kit 14 kits, such as SQK-LSK114 or SQK-RBK114): "
+    "r1041_e82_400bps_bacterial_methylation for native DNA basecalled in hac or "
+    "sup mode.\n"
+    "  R9.4.1 flow cells (older kits, such as SQK-LSK109 or SQK-RBK004): the r941 "
+    "model for your device and basecalling mode, for example r941_min_hac_g507 "
+    "(min = MinION or GridION, prom = PromethION; fast, hac or sup). Auto mode "
+    "cannot choose these.\n"
+    "A model made for another flow cell adds errors to the assembly. The basecaller "
+    "model in the read headers names the flow cell (dna_r9.4.1_... or "
+    "dna_r10.4.1_...); reads downloaded from SRA or ENA carry none, but their run "
+    "record usually names the kit or the flow cell. More: docs/methods_medaka_model.md."
+)
+
+
 def auto_failure_message(available, medaka_said):
     """Guidance when AUTO inference fails. Medaka's own last lines say which of
-    the causes it was, so they are shown first; then the user is pointed at
-    setting an explicit model, with the menu."""
+    the causes it was, so they are shown first; then the guide to choosing by
+    flow cell, and the menu to choose from."""
     return (
         "Medaka could not work out a model from the reads. Medaka said:\n"
         f"{medaka_said}\n\n"
         "The usual causes: the FASTQ headers carry no basecaller tag, or one this "
         "Medaka version does not know; the reads come from a basecaller model the "
-        "bacterial model does not cover; or the model's weights could not be "
+        "bacterial model does not cover, which is every R9.4.1 one (Medaka then "
+        "suggests naming a bacterial model anyway, but for R9.4.1 reads that model "
+        "is made for the wrong flow cell); or the model's weights could not be "
         "downloaded, because this computer cannot reach GitHub. In the last case, "
         "run Snakemake on a computer that can. Otherwise, set "
-        "parameters.<mode>.medaka_model to one of the consensus models below (pick "
-        "by your flowcell / device / accuracy), or to FALSE to skip Medaka.\n\n"
+        "parameters.<mode>.medaka_model to one of the consensus models below, or to "
+        "FALSE to skip Medaka.\n\n"
+        + FLOWCELL_GUIDE + "\n\n"
         + _fmt_table(consensus_models(available))
+    )
+
+
+# ── The flow cell named in the read headers: the start-up warning ───────────
+# Used by 00_common.smk, section 9c, not by main(). When medaka_model names a
+# model, the workflow loads this file as it starts and calls
+# header_flowcell_warning() once per sample; a mismatch is printed as a warning
+# and the run goes on.
+#
+# A basecaller writes its model into the comment of each FASTQ header, in one of
+# three fields: the read group of Dorado reads converted from SAM
+# (RG:Z:<run id>_<model>_<barcode>), basecall_model_version_id=<model> written
+# by MinKNOW and Guppy, and model_version_id=<model> written by older MinKNOW
+# versions. These are the three fields Medaka's own auto mode reads (Medaka 2.2.2,
+# medaka/models.py, _model_from_fastq). A DNA basecaller model names its flow
+# cell right after "dna_r": dna_r10.4.1_e8.2_400bps_sup@v4.3.0, or
+# 2021-05-17_dna_r9.4.1_minion_384_d37a2ab9. Reads downloaded from SRA or ENA
+# have lost the comment, so they name no flow cell and are not checked.
+BASECALLER_FIELDS = ("RG:Z:", "basecall_model_version_id=", "model_version_id=")
+BASECALLER_FLOWCELL = re.compile(r"dna_r(\d+(?:\.\d+)*)")
+
+# How a flow cell is written in Medaka model names (the flowcell token of
+# tokenize() above), and how people write it.
+FLOWCELL_NAMES = {"r941": "R9.4.1", "r1041": "R10.4.1", "r103": "R10.3", "r104": "R10.4"}
+
+
+def flowcell_name(token):
+    """The usual name of a flow cell token: R9.4.1 for r941, R10.4.1 for r1041. A
+    token not in FLOWCELL_NAMES comes back unchanged."""
+    return FLOWCELL_NAMES.get(token, token)
+
+
+def flowcells_in_read_headers(reads, max_reads=100):
+    """The flow cells named by the basecaller in the first max_reads reads of a
+    FASTQ file, plain or gzip-compressed, as {token: basecaller model}, for
+    example {"r941": "2021-05-17_dna_r9.4.1_minion_384_d37a2ab9"}. The token is
+    written as in Medaka model names (r941, r1041), so it compares directly with
+    the flowcell token of tokenize().
+
+    An empty result means there is nothing to compare: the headers name no
+    basecaller model, or the file could not be read. An unreadable file is left
+    to the run's own steps to report, because this check only ever warns."""
+    found = {}
+    if reads.endswith(".gz"):
+        opener = gzip.open
+    else:
+        opener = open
+    try:
+        with opener(reads, "rt") as handle:
+            for line_number, line in enumerate(handle):
+                if line_number >= 4 * max_reads:
+                    break
+                # A FASTQ record is four lines; only the first, the header, can
+                # name the basecaller model.
+                if line_number % 4 != 0:
+                    continue
+                for field in BASECALLER_FIELDS:
+                    if field not in line:
+                        continue
+                    words_after_field = line.split(field, 1)[1].split()
+                    if words_after_field:
+                        value = words_after_field[0]
+                    else:
+                        value = ""
+                    match = BASECALLER_FLOWCELL.search(value)
+                    if match:
+                        token = "r" + match.group(1).replace(".", "")
+                        found.setdefault(token, value)
+                    # Only the first field found on the line is read:
+                    # basecall_model_version_id= also contains model_version_id=.
+                    break
+    except (OSError, EOFError, ValueError, zlib.error):
+        return {}
+    return found
+
+
+def header_flowcell_warning(sample, model, reads, setting_key, max_reads=100):
+    """The warning line for one sample when the Medaka model named in the config
+    is for another flow cell than the one the read headers name; None otherwise.
+
+      sample       the sample name, for the message
+      model        the medaka_model setting: a model name, or the path of a model file
+      reads        the sample's raw ONT FASTQ
+      setting_key  the config key the message names, parameters.<mode>.medaka_model
+
+    None also when there is nothing to compare: a model or model-file name
+    without a flow-cell token, or headers that name no basecaller model."""
+    model_flowcell = tokenize(os.path.basename(model))["flowcell"]
+    if model_flowcell is None:
+        return None
+
+    other_flowcells = {}
+    for token, basecaller in flowcells_in_read_headers(reads, max_reads).items():
+        if token != model_flowcell:
+            other_flowcells[token] = basecaller
+    if not other_flowcells:
+        return None
+
+    # Normally one flow cell; a file mixing several names the first in sort order.
+    reads_flowcell = sorted(other_flowcells)[0]
+    basecaller = other_flowcells[reads_flowcell]
+    return (
+        f"[BacFlux] WARNING sample {sample}: {setting_key} is {model}, a Medaka model "
+        f"for {flowcell_name(model_flowcell)} flow cells, but the read headers name the "
+        f"basecaller model {basecaller}, which is for {flowcell_name(reads_flowcell)} "
+        f"flow cells. A model made for another flow cell adds errors to the assembly. "
+        f"Set {setting_key} to a model for {flowcell_name(reads_flowcell)} reads "
+        f"(docs/methods_medaka_model.md). The run goes on."
     )
 
 
@@ -335,15 +490,18 @@ def main(argv=None):
                 ),
             )
         # Fall-through: fallback was requested but auto could not help either.
+        # The flow-cell guide comes before the suggestions, as in auto mode.
         return fail(
             f"Configured medaka_model '{model}' is not available, and fallback "
             f"auto-inference could not infer a usable model from the reads. "
             f"Medaka said:\n{problem}\n\n"
+            + FLOWCELL_GUIDE + "\n\n"
             + suggest(model, available)
         )
 
     return fail(
         f"Configured medaka_model '{model}' is not available in this Medaka version.\n\n"
+        + FLOWCELL_GUIDE + "\n\n"
         + suggest(model, available)
     )
 

@@ -43,6 +43,8 @@
 #                          other three modes' globs and exits never fire — then
 #                          names the reads Filtlong starts from (FILTLONG_INPUT).
 # 9b. Wildcard constraint: pins {sample} to the discovered sample names.
+# 9c. Medaka flow cell   : warns when a named Medaka model is for another flow
+#                          cell than the one the read headers name.
 # 10. Rule-all targets   : the list `rule all` asks for.
 #
 # House rule for anyone editing this file: every parse-time side effect that
@@ -3102,6 +3104,44 @@ else:
 
 wildcard_constraints:
     sample=_SAMPLE_CONSTRAINT
+
+
+# ──────── 9c. Medaka model against the reads' flow cell ────────
+# A Medaka model is trained on reads from one kind of flow cell (R9.4.1, R10.4.1,
+# ...), and a model made for another flow cell adds errors instead of removing
+# them: on public R9.4.1 reads the R10.4.1 bacterial model left 115 pseudogenes in
+# the annotation, the R9.4.1 model 37 (docs/methods_medaka_model.md, "Reads from
+# R9.4.1 flow cells"). In auto mode Medaka matches the model to the reads itself.
+# When parameters.<mode>.medaka_model names a model, nothing else would notice a
+# mismatch: rule check_medaka_model only checks that the name exists.
+#
+# So here, while Snakemake reads the workflow, the flow cell that model is for is
+# compared with the flow cell the basecaller wrote into the headers of each
+# sample's first 100 ONT reads. MinKNOW, Guppy and Dorado write it; reads
+# downloaded from SRA or ENA carry none and are not checked. The comparison lives
+# in medaka_model_check.py, header_flowcell_warning(), loaded here as
+# find_ont_adapter.py is in section 8, with bytecode caching switched off for the
+# same reason. A mismatch prints a [BacFlux] WARNING naming the sample, the model
+# and the basecaller model, and the run goes on, because an explicit choice is
+# honoured. Reading 100 reads per sample takes milliseconds. This is start-up code,
+# part of no rule, so adding or changing it re-runs no step.
+# Takes in: MEDAKA_MODEL and MEDAKA_CHECK_SCRIPT (section 8), and SAMPLES,
+#           NANOPORE_DIR and ONT (section 9).
+# Produces: console lines only.
+if HAS_LONG_READS and USE_MEDAKA and MEDAKA_MODEL is not None:
+    _medaka_bytecode_setting = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    _medaka_spec = importlib.util.spec_from_file_location("medaka_model_check", MEDAKA_CHECK_SCRIPT)
+    _medaka_module = importlib.util.module_from_spec(_medaka_spec)
+    _medaka_spec.loader.exec_module(_medaka_module)
+    sys.dont_write_bytecode = _medaka_bytecode_setting
+    for _sample in SAMPLES:
+        _sample_reads = os.path.join(NANOPORE_DIR, ONT.format(sample=_sample))
+        _flowcell_warning = _medaka_module.header_flowcell_warning(
+            _sample, MEDAKA_MODEL, _sample_reads, f"parameters.{MODE}.medaka_model"
+        )
+        if _flowcell_warning is not None:
+            print(_flowcell_warning)
 
 
 # ───────────────────── 10. Rule-all targets ────────────────────

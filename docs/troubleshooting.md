@@ -256,6 +256,12 @@ do not carry it at all. Read filtering is not the cause: Filtlong copies each FA
 header unchanged, comment included, so if the filtered reads lack the basecaller tag,
 the raw FASTQ lacked it too. For such data `auto` cannot resolve a model.
 
+Reads from R9.4.1 flow cells stop here even when their headers name the basecaller:
+the bacterial model `auto` asks for exists only for R10.4.1 reads basecalled in `hac`
+or `sup` mode. Medaka then says `--bacteria specified but input data was not
+compatible` and suggests naming a bacterial model anyway; for R9.4.1 reads that model
+is made for the wrong flow cell.
+
 The same check also stores the model's weights. Medaka ships the weights of only a
 few models and downloads the others from GitHub the first time they are needed.
 `check_medaka_model` is a local rule, so that download happens on the computer
@@ -267,13 +273,24 @@ reads `Medaka model '…' exists, but its weights are not stored on this compute
 could not be downloaded`. Start Snakemake on a computer with internet, or set
 `medaka_model: false` to skip polishing.
 
-**Fix.** Name the model explicitly, under the block named after your mode
-(`parameters.hybrid` for a hybrid run):
+**Fix.** Name the model for the flow cell the reads come from, under the block named
+after your mode (`parameters.hybrid` for a hybrid run). The message starts with a short
+guide to that choice:
+
+- R10.4.1 flow cells (Kit 14 kits, such as SQK-LSK114 or SQK-RBK114):
+  `r1041_e82_400bps_bacterial_methylation` for native DNA basecalled in `hac` or `sup`
+  mode.
+- R9.4.1 flow cells (older kits, such as SQK-LSK109 or SQK-RBK004): the `r941` model
+  for the device and the basecalling mode, such as `r941_min_hac_g507`
+  ([Reads from R9.4.1 flow cells](methods_medaka_model.md#reads-from-r941-flow-cells)).
+
+For reads downloaded from SRA or ENA, the run record usually names the kit or the flow
+cell.
 
 ```yaml
 parameters:
   nanopore:
-    medaka_model: r1041_e82_400bps_sup_v4.2.0
+    medaka_model: r941_min_hac_g507     # reads from an R9.4.1 flow cell, basecalled in hac mode
 ```
 
 !!! warning "An explicit model can change the assembler as well"
@@ -289,6 +306,31 @@ filtering and the assembler waits on its output, so a bad model costs seconds
 rather than surfacing after Flye has run. Both keys, and what `auto` accepts, are
 in
 [Configuration](reference/configuration.md#long-read-assembly-and-polishing-nanoporehybrid).
+
+## A warning that the Medaka model is for another flow cell
+
+!!! warning "Symptom"
+
+    As the run starts, before any step, BacFlux prints:
+
+    ```text
+    [BacFlux] WARNING sample SAMPLE1: parameters.nanopore.medaka_model is r1041_e82_400bps_bacterial_methylation, a Medaka model for R10.4.1 flow cells, but the read headers name the basecaller model 2021-05-17_dna_r9.4.1_minion_384_d37a2ab9, which is for R9.4.1 flow cells. …
+    ```
+
+    The run goes on.
+
+**Cause.** `medaka_model` names a model made for one kind of flow cell, while the
+basecaller wrote into the read headers that the reads come from another. Polishing
+with such a model adds errors instead of removing them; on one R9.4.1 genome the
+R10.4.1 model left 115 pseudogenes and the R9.4.1 model 37
+([Reads from R9.4.1 flow cells](methods_medaka_model.md#reads-from-r941-flow-cells)).
+
+**Fix.** Stop the run (Ctrl-C) and set `medaka_model` to a model for the flow cell the
+warning names, as in the previous section. The run is not stopped for you, because an
+explicit choice is honoured. Reads whose headers name no basecaller model, as in SRA
+and ENA downloads, are never compared; for those, check the kit or flow cell in the run
+record yourself
+([The start-up check](methods_medaka_model.md#start-up-check-against-the-read-headers)).
 
 ## GTDB-Tk will not accept the reference database
 

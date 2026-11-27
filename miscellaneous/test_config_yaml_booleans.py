@@ -38,6 +38,11 @@ the raw reads; a bare on, a tandem repeat or a word that is not a setting stops 
 run; and the adapter screen of the finished genome is planned in every mode, with
 UniVec fetched by download_all.
 
+A named Medaka model is compared with the flow cell in the read headers: a model
+for another flow cell prints a warning and the dry run still succeeds, a model for
+the same flow cell prints nothing, and reads whose headers name no basecaller
+model are not checked. These tests write one small tagged FASTQ of their own.
+
 Snakemake is looked for next to the Python running the tests, then on PATH; the
 tests are skipped when it is not found. Each dry run takes about a second.
 Run with:
@@ -45,6 +50,7 @@ Run with:
 """
 
 import copy
+import gzip
 import os
 import re
 import shutil
@@ -616,6 +622,56 @@ class TestConfigYamlBooleans(unittest.TestCase):
         self.assertEqual(status, 0, output[-3000:])
         self.assertIn("--setting CCTGTACTTCGTTCAGTTACGTATTGCT", " ".join(output.split()))
         self.assertIn("NOTE parameters.nanopore.ont_adapter is shorter than 50 bp", output)
+
+    # ── A named Medaka model against the flow cell in the read headers ──
+    # When medaka_model names a model, the start-up code (00_common.smk section 9c)
+    # compares the flow cell that model is for with the one the basecaller wrote
+    # into the headers of each sample's first reads, and only warns. These dry runs
+    # use an ONT folder of their own, holding one sample whose read header names an
+    # R9.4.1 basecaller model; the class's own stub sample is an empty file.
+
+    def tagged_nanopore_dir(self):
+        """An ONT input folder with one sample, TAGGED1, whose read header names the
+        R9.4.1 basecaller model 2021-05-17_dna_r9.4.1_minion_384_d37a2ab9. Written
+        once, on first use, into the class's temporary folder."""
+        folder = os.path.join(self.tmp.name, "in", "nanopore_tagged")
+        reads = os.path.join(folder, "TAGGED1_ont.fastq.gz")
+        if not os.path.exists(reads):
+            os.makedirs(folder, exist_ok=True)
+            header = ("@read1 runid=run1 read=1 ch=1 "
+                      "model_version_id=2021-05-17_dna_r9.4.1_minion_384_d37a2ab9")
+            with gzip.open(reads, "wt") as handle:
+                handle.write(f"{header}\nACGTACGTAC\n+\n##########\n")
+        return folder
+
+    def test_medaka_model_for_another_flow_cell_warns_and_the_run_goes_on(self):
+        status, output = self.dry_run({
+            "mode": "nanopore",
+            "input.nanopore_dir": self.tagged_nanopore_dir(),
+            "parameters.nanopore.medaka_model": "r1041_e82_400bps_bacterial_methylation",
+        })
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn("[BacFlux] WARNING sample TAGGED1: parameters.nanopore.medaka_model is "
+                      "r1041_e82_400bps_bacterial_methylation, a Medaka model for R10.4.1 "
+                      "flow cells", output)
+
+    def test_medaka_model_for_the_same_flow_cell_does_not_warn(self):
+        status, output = self.dry_run({
+            "mode": "nanopore",
+            "input.nanopore_dir": self.tagged_nanopore_dir(),
+            "parameters.nanopore.medaka_model": "r941_min_hac_g507",
+        })
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertNotIn("a Medaka model for", output)
+
+    def test_reads_without_a_basecaller_name_are_not_checked(self):
+        # The stub sample is an empty file: no header, so nothing to compare.
+        status, output = self.dry_run({
+            "mode": "nanopore",
+            "parameters.nanopore.medaka_model": "r1041_e82_400bps_bacterial_methylation",
+        })
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertNotIn("a Medaka model for", output)
 
     def test_adapter_screen_runs_in_illumina_mode(self):
         # The screen runs in every mode; the template config is an illumina run, which

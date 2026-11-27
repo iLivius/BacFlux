@@ -92,6 +92,12 @@ wrapper script, a CI job or a cluster submission sees the failure as a failure.
 The message begins with `[BacFlux]`, except for a missing `mode`, which Python
 reports as a `KeyError`.
 
+One more parse-time check only warns: a `medaka_model` naming a model for another
+flow cell than the one the read headers name prints a `[BacFlux] WARNING`, and the
+run goes on (section 9c of `00_common.smk`, with the comparison in
+`header_flowcell_warning()` of `medaka_model_check.py`; see
+[the start-up check](../methods_medaka_model.md#start-up-check-against-the-read-headers)).
+
 The same parse step prints a header naming every choice the config made. Reading
 it costs nothing and catches a config you did not mean to run:
 

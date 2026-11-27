@@ -171,6 +171,7 @@ the file lists the keys:
 | `parameters.decontamination.auto_vote` | `bp` or `contigs` | Stops |
 | `parameters.decontamination.mode` or `long_read_mode` set to `include` | a genus to include: `include_genera`, `include_genera_by_sample` or a `sample_overrides` file | Stops |
 | `parameters.<mode>.flye_input_mode` | one of `auto`, `nano-raw`, `nano-hq` | Stops |
+| `parameters.<mode>.medaka_model`, when it names a model | the flow cell the model is for (`r941` = R9.4.1, `r1041` = R10.4.1) is the one the basecaller wrote into the headers of each sample's first 100 ONT reads; reads whose headers name none are not checked | Prints a `[BacFlux] WARNING` naming the sample, the model and the basecaller model; the run goes on ([why](../methods_medaka_model.md#start-up-check-against-the-read-headers)) |
 | `phage.caller` | `virsorter2` or `genomad`; there is no `off` | Stops, and says phage calling has no off switch |
 | `traits.max_gene_gap` | 1 or more, checked only when `traits.run` is true | Stops, naming the value |
 | `mobilome.coverage_profile` | a fraction in `(0, 1]` | Stops, and says it is a fraction, not a percentage |
@@ -181,7 +182,8 @@ the file lists the keys:
 
 Each stop ends the run with exit status 1, so a wrapper script or a cluster
 submission sees the failure. Every message begins with `[BacFlux]`, except for a
-missing `mode`, which Python reports as a `KeyError` naming it.
+missing `mode`, which Python reports as a `KeyError` naming it. The Medaka model row
+is the one check that only warns.
 
 !!! note "Unquoted `on`, `off`, `yes` and `no`"
 
@@ -711,7 +713,7 @@ The block is namespaced per mode: a run reads only the block named after itself.
 | Key | What it does | Default | Notes |
 |---|---|---|---|
 | `flye_input_mode` | Which read model Flye assembles under | `auto` | `auto` gives `--nano-hq` unless an explicit *fast* Medaka model is named. |
-| `medaka_model` | Which Medaka consensus model polishes the assembly | `auto` | `auto`/`true`/empty infer it from the FASTQ headers; `false` skips Medaka entirely *(set `false` to skip this optional step)*; anything else is taken as a model name. |
+| `medaka_model` | Which Medaka consensus model polishes the assembly | `auto` | `auto`/`true`/empty infer it from the FASTQ headers; `false` skips Medaka entirely *(set `false` to skip this optional step)*; anything else is taken as a model name, which must match the flow cell the reads come from. Reads from R9.4.1 flow cells always need a name, such as `r941_min_hac_g507` ([why](../methods_medaka_model.md#reads-from-r941-flow-cells)). |
 | `medaka_model_fallback_auto` | What to do when an explicit model is invalid | `false` | `false` stops with model suggestions. `true` attempts automatic inference. |
 | `ont_adapter` | Whether, and how, the ONT sequencing adapter and barcode are trimmed from the reads before Filtlong (fastplong) | `detect` | `detect` (also empty) works the sequence out from the reads, or copies reads that are already trimmed unchanged; `off` (also an unquoted `off`) gives Filtlong the raw reads; a sequence of 20 to 200 bases of A, C, G and T is trimmed as written. A short tandem repeat is refused. With trimming on, an output folder made before v2.2.0 assembles again. See [ONT adapter trimming and the adapter screen](../methods_ont_adapters.md). |
 | `short_read_guidance` | Hybrid only: use selected Illumina pairs to guide Filtlong, enabling trimming and splitting | `false` | With `false`, Filtlong uses long-read length/quality filtering and the target-base cap, and nothing screens the long reads before Flye; the second screen of the final assembly only reports. With `true`, reads without support from the decontaminated Illumina reads are trimmed, split or discarded. The 500 Mb `--target_bases` cap applies in either case, and so does Polypolish's use of the selected Illumina reads. |
@@ -729,7 +731,9 @@ The block is namespaced per mode: a run reads only the block named after itself.
 
     Inference reads the basecaller name out of the FASTQ headers, so it fails
     outright on reads that carry none — common in public or re-headered data.
-    Name the model explicitly for such a dataset.
+    It also fails on every R9.4.1 read, because the bacterial model it asks for
+    exists only for R10.4.1 reads. Name the model explicitly for such a dataset,
+    for the flow cell the reads come from.
 
 The model is validated right after read filtering, before the assembler runs, so
 a typo fails in seconds rather than an hour in. The same check downloads the

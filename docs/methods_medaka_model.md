@@ -17,6 +17,9 @@ benchmarks establish.
       basecaller (see [Overriding the model](#overriding-the-model)). This rests on
       the bacterial model's stated scope; its effect on amplified libraries has not
       been measured.
+    - Reads from R9.4.1 flow cells need an `r941` model named by hand: `auto` cannot
+      choose one, because the bacterial model exists only for R10.4.1 reads (see
+      [Reads from R9.4.1 flow cells](#reads-from-r941-flow-cells)).
 
 The sections below describe the implementation and evidence separately.
 
@@ -46,10 +49,13 @@ only if the detected basecaller is on its compatibility list. On a typical R10.4
 That command is character-for-character what `medaka_consensus` itself runs for its
 `--bacteria` flag, so `auto` really does get the bacterial model — this is verified
 against the installed Medaka source, not inferred. If resolution fails (no
-basecaller tag, or a tag Medaka's lookup does not know) the check exits 1 with a
-suggestion table; it never falls back to a non-bacterial model. Model choice is
-worth that strictness: across ten genomes it was the difference between 26 and 100
-residual errors ([Wick 2025](https://rrwick.github.io/2025/02/07/dorado-polish.html)).
+basecaller tag, a tag Medaka's lookup does not know, or a basecaller the bacterial
+model does not cover, which is every R9.4.1 one) the check exits 1. Its message
+starts with a short guide to choosing a model by flow cell, followed by a table of
+the consensus models this Medaka version offers; it never falls back to a
+non-bacterial model. Model choice is worth that strictness: across ten genomes it
+was the difference between 26 and 100 residual errors
+([Wick 2025](https://rrwick.github.io/2025/02/07/dorado-polish.html)).
 
 This happens in `check_medaka_model` (`workflow/rules/shared/12_medaka_check.smk`),
 which runs *before* assembly so a bad or incompatible model fails in seconds rather
@@ -224,6 +230,78 @@ list, fetches its weights, and fails early with a suggestion table if the name i
 wrong. Amplification status cannot
 be read from the reads; it has to come from the lab record.
 
+### Reads from R9.4.1 flow cells { #reads-from-r941-flow-cells }
+
+Medaka's models are trained on reads from one kind of flow cell, so the flow cell the
+reads come from decides the model. R9.4.1 flow cells were used with ONT's kits before
+Kit 14, for example the ligation kit SQK-LSK109 or the rapid barcoding kit SQK-RBK004.
+Their reads need an `r941` model, and `auto` cannot choose one. The bacterial model it
+asks for exists only for R10.4.1 reads basecalled in `hac` or `sup` mode, so Medaka
+refuses R9.4.1 reads whose headers name their basecaller, and cannot read the others.
+Name the model for the device and the basecalling mode yourself:
+
+| Reads | Model |
+|---|---|
+| R9.4.1, MinION or GridION | `r941_min_hac_g507`; `r941_min_sup_g507` or `r941_min_fast_g507` for reads basecalled in `sup` or `fast` mode |
+| R9.4.1, PromethION | `r941_prom_hac_g507`; `r941_prom_sup_g507` or `r941_prom_fast_g507` |
+
+```yaml
+parameters:
+  nanopore:            # or: hybrid
+    medaka_model: r941_min_hac_g507
+```
+
+Medaka 2.2.2 keeps these as archived models: `check_medaka_model` downloads their
+weights the first time one is used, so that start needs internet. A name containing
+`fast` also switches Flye to `--nano-raw` (see the note under
+[Configuration](reference/configuration.md#long-read-assembly-and-polishing-nanoporehybrid)).
+
+What a model for the wrong flow cell costs was measured on the public R9.4.1 reads of
+*K. pneumoniae* TUM24772 (SRR30870266, SQK-RBK004). The same draft assembly was
+polished once with each model (Medaka 2.2.2) and annotated with the same Bakta command
+(Bakta 1.12.1); polishing again with the R10.4.1 model gave back its genome exactly,
+so the difference comes from the model alone:
+
+| Polishing model | Pseudogenes | CDSs | Hypothetical proteins |
+|---|---|---|---|
+| `r1041_e82_400bps_bacterial_methylation` (R10.4.1) | 115 | 6,234 | 248 |
+| `r941_min_hac_g507` (R9.4.1) | 37 | 5,836 | 188 |
+| hybrid assembly of the same strain, polished with Illumina reads, for comparison | 9 | 5,639 | 144 |
+
+The matching model removed 78 of the 106 pseudogenes above the hybrid's 9. Most of the
+28 left are probably errors that an R9.4.1 consensus keeps without short reads. This
+is one genome, and the size of the difference will vary between datasets.
+
+**Which flow cell?** The basecaller usually writes its model into the read headers, and
+the flow cell follows `dna_`: `basecall_model_version_id=dna_r10.4.1_e8.2_400bps_sup@v4.3.0`
+marks an R10.4.1 read, `model_version_id=2021-05-17_dna_r9.4.1_minion_384_d37a2ab9` an
+R9.4.1 one. Reads downloaded from SRA or ENA have lost these fields, but the run record
+usually names the kit or the flow cell; for SRR30870266 it says SQK-RBK004 on a MinION
+flow cell R9.4. The adapters at the start of the reads cannot tell the two flow cells
+apart. Reads from the R9.4.1 rapid kit SQK-RBK004 and from the Kit 14 rapid kit
+SQK-RBK114 both lack the intact adapter core and both start with a rapid barcode block
+([ONT adapters](methods_ont_adapters.md#public-runs-scanned)).
+
+### The start-up check against the read headers { #start-up-check-against-the-read-headers }
+
+When `medaka_model` names a model, BacFlux compares the flow cell that model is for
+with the one the basecaller wrote into the headers of the first 100 ONT reads of every
+sample. This happens while Snakemake reads the workflow, before any step runs. The
+check looks in the three header fields that Medaka's own `auto` mode reads:
+`basecall_model_version_id=`, `model_version_id=`, and the read group (`RG:Z:`) of
+Dorado reads converted from SAM. A mismatch prints a warning:
+
+```text
+[BacFlux] WARNING sample SAMPLE1: parameters.nanopore.medaka_model is r1041_e82_400bps_bacterial_methylation, a Medaka model for R10.4.1 flow cells, but the read headers name the basecaller model 2021-05-17_dna_r9.4.1_minion_384_d37a2ab9, which is for R9.4.1 flow cells. A model made for another flow cell adds errors to the assembly. Set parameters.nanopore.medaka_model to a model for R9.4.1 reads (docs/methods_medaka_model.md). The run goes on.
+```
+
+The run goes on, because an explicit choice is honoured; stop it and change the setting
+if the warning is right. Nothing is compared when there is nothing to compare: reads
+whose headers name no basecaller model (SRA and ENA downloads among them),
+`medaka_model: auto` (Medaka then matches the model to the headers itself), and a model
+file whose name carries no flow cell. The check reads only headers and is not part of
+any step, so it never makes a step run again.
+
 ## Sourcing: what is documented, what is inference
 
 Stated so the claims above can be defended or challenged individually.
@@ -247,6 +325,21 @@ Stated so the claims above can be defended or challenged individually.
   Wick (2024), cited above.
 - The broadened structural-error warning, and the 26-versus-100 residual-error
   figure for model choice — Wick (2025), cited above.
+- That `auto` cannot serve R9.4.1 reads, and the three header fields the start-up
+  check reads — read from the installed Medaka 2.2.2 source (the compatibility list
+  in `options.py` holds only R10.4.1 `hac` and `sup` basecaller models;
+  `_model_from_fastq` in `models.py` reads the three fields). Run on test reads,
+  Medaka 2.2.2 refused Dorado-named R9.4.1 reads with `--bacteria specified but input
+  data was not compatible`.
+- The 115-versus-37 pseudogene comparison — measured as described under
+  [Reads from R9.4.1 flow cells](#reads-from-r941-flow-cells).
+- Kits and flow cells: SQK-RBK114.24 uses "Kit 14 chemistry" and the "R10.4.1
+  nanopore" ([ONT store](https://store.nanoporetech.com/rapid-barcoding-sequencing-kit-24-v14.html));
+  SQK-LSK109 was used for sequencing on R9.4.1 flow cells
+  ([Sereika *et al.* 2022](https://doi.org/10.1038/s41592-022-01539-7), Methods);
+  SRR30870266 was made with SQK-RBK004 on a "MinION flow cell R9.4"
+  ([SRA record](https://www.ncbi.nlm.nih.gov/sra/SRR30870266)), and ERR16717241 with
+  RBK114 ([ENA record](https://www.ebi.ac.uk/ena/browser/view/ERR16717241)).
 
 **Inference, not quoted from documentation**
 
@@ -259,6 +352,9 @@ Stated so the claims above can be defended or challenged individually.
 - That methylation-induced errors are predominantly indels, and that frameshifted
   or pseudogene counts in the annotation are therefore a good readout for testing
   the model's benefit.
+- That most of the 28 pseudogenes left after polishing R9.4.1 reads with the R9.4.1
+  model are consensus errors rather than real pseudogenes. A judgement from the
+  hybrid comparison, on one genome.
 
 **Not re-checked:** whether `dorado polish --bacteria` still ships the same model
 weights as Medaka's bacterial model. Wick reported that in February 2025 and hedged
