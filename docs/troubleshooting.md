@@ -187,6 +187,15 @@ readable (chmod -R a+r), or point at a copy you own.
     geNomad (`genomad_db`, `logs/genomad_db.log`) and EcoFoldDB (`trait_db`,
     `logs/trait_db.log`).
 
+    Baktfold's database (rule `structure_annotation_db`, needed when `baktfold.run`
+    or `traits.run` is true) comes from Hugging Face, and `baktfold install` turns to
+    Zenodo only when Hugging Face fails. A refusal from Zenodo then looks different:
+    `logs/structure_annotation_database.log` shows `Could not download file from
+    HuggingFace`, then `Error: corrupt database file! MD5 should be …`, because the
+    installer saves the refusal page as the archive, and the rule stops when it tries
+    to unpack it. (The log names the Zenodo link before every download, even one that
+    then comes from Hugging Face.)
+
 **Cause.** Zenodo has refused requests from the internet address your computer
 reaches it from. Zenodo blocks an address when automated requests from it threaten
 the service for other users
@@ -210,8 +219,9 @@ Zenodo at all.
   beside the dbCAN and CheckV archives, `links.genomad_md5` and `links.ecofolddb_md5`
   for geNomad and EcoFoldDB), unpack it, and set the matching key:
   `directories.dbcan_db`, `directories.checkv_db`, `directories.genomad_db` or
-  `directories.ecofolddb_db`. The download is then skipped. Which folder each key
-  wants is under
+  `directories.ecofolddb_db`. For Baktfold, run `baktfold install -d <dir>` on a
+  computer that can reach Hugging Face or Zenodo, and set `directories.baktfold_db`
+  to `<dir>`. The download is then skipped. Which folder each key wants is under
   [Pointing at a copy you already hold](getting-started/databases.md#pointing-at-a-copy-you-already-hold).
 
 ## The dbCAN download does not match its checksum
