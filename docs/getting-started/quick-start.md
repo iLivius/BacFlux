@@ -187,6 +187,7 @@ What is checked before the first job starts, and what each failure looks like:
 [BacFlux] input.illumina_dir is not an existing directory: '/nope/reads'
 [BacFlux] mode=illumina removes PhiX spike-in reads before assembly, which requires 'links.phix_link' to be set in the config.
 [BacFlux] mode=illumina runs the read-based CARD AMR leg, which requires 'links.card_link' to be set in the config.
+[BacFlux] directories.bakta_db is missing or empty, but every run needs it. Set it in your config (config/config.yaml lists every key).
 [BacFlux] directories.checkv_db points at '/data/db/checkv', which is not a directory. …
 [BacFlux] Missing Illumina mate pair for sample 'isolate1': /data/reads/illumina/isolate1_R2.fastq.gz
 [BacFlux] Sample name 'isolate 1' contains characters that are not allowed (' '). Rename the input files.
@@ -198,22 +199,20 @@ job that launched the run sees it fail.
 A config with no `mode` at all stops with a `KeyError: 'mode'` from
 `workflow/rules/shared/00_common.smk`, rather than guessing a pipeline.
 
-!!! warning "A wrong database path is not always caught at parse time"
+!!! warning "The database check finds the right folder, not a complete database"
 
-    The five required `directories.*_db` paths are read but not opened while the
-    plan is built, so a typo in one of them survives the header. Some are then
-    caught by the dry run anyway, because they are named as rule inputs — a
-    `blast_db` without the NCBI taxonomy dump beside it fails here:
+    Each of the five required `directories.*_db` paths must be an existing directory
+    holding one file that only a real copy of that database has, so a typo, an empty
+    path or the folder one level above the database stops the run here:
 
     ```text
-    MissingInputException in rule blob_json …
-        affected files:
-            /data/db/NCBI_core_nt/nodes.dmp
-            /data/db/NCBI_core_nt/names.dmp
+    [BacFlux] directories.gtdbtk_db is '/data/db/GTDB_R232', but it has no 'metadata/metadata.txt'. Point it at the GTDB-Tk release folder itself (release232/ for R232), …
     ```
 
-    The rest surface when the tool itself runs. A dry run that reaches the job
-    table means the plan is sound, not that every database is complete.
+    The databases themselves are not opened while the plan is built, so a copy that
+    is incomplete or of the wrong release surfaces only when its tool runs. A dry run
+    that reaches the job table means the plan is sound, not that every database is
+    complete.
 
 ## Step 5 — the run
 

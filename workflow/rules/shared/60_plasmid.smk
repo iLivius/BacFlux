@@ -99,6 +99,9 @@ rule plasmid_search:
     threads: capped_cpus(24)
     log:
         LOGS + "/plasmid_search_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/plasmid_search_{sample}.tsv"
     shell:
         # The BLAST-text check is v1's, unified onto the HARDENED form the two
         # long-read v1 workflows used (BacFluxL / BacFluxL+), because the plain

@@ -114,6 +114,8 @@ output_dir/
 |-- 09.report/                                   multiqc_report.html
 |-- 10.workbooks/                                {sample}_amr.xlsx; {sample}_traits.xlsx with traits.run: true
 `-- logs/                                        one file per rule per sample
+    |-- benchmarks/                              time and peak memory of each tool step
+    `-- run_outcome.tsv                          how each run ended
 ```
 
 ---
@@ -441,9 +443,118 @@ rule fails, and the only place some warnings go: the decontamination selector's
 "N contigs from the BlobTools table were not found in the FASTA", for instance, is
 written there rather than to the console.
 
-There is no `benchmarks/` directory: no rule declares Snakemake's `benchmark:`
-directive, so the workflow does not produce per-rule benchmark files. Tool logs or scheduler
-records may still contain timing or memory information.
+### `logs/benchmarks/`
+
+How much time and memory each tool step needed, measured by Snakemake while the job
+ran: one small table per step and sample, `logs/benchmarks/<rule>_<sample>.tsv`, named
+after the rule (so `logs/benchmarks/isescan_S1.tsv`, although that rule's log is
+`logs/mobilome_isescan_S1.log`). Snakemake writes the file once the job has worked; a
+job that fails writes none. Nothing in the workflow reads these files: they are there
+to size a computer, or the memory and time a cluster job asks for
+([Running BacFlux](running.md#memory)).
+
+Each file has a header line and one line of figures:
+
+| Column | What it is |
+|---|---|
+| `s`, `h:m:s` | wall-clock time, in seconds and as hours:minutes:seconds |
+| `max_rss` | peak resident memory, in MB (1 MB = 1024 × 1024 bytes) |
+| `max_vms` | peak virtual memory, in MB: memory the programs reserved, most of it never used |
+| `max_uss`, `max_pss` | peak memory of the programs' own pages (`uss`), and with shared pages divided among the programs that share them (`pss`), in MB |
+| `io_in`, `io_out` | MB read from and written to disk |
+| `mean_load` | the average CPU use, in percent of one CPU (400 means four CPUs busy) |
+| `cpu_time` | CPU time, in seconds, summed over every program the job started |
+
+Snakemake adds up every program the job starts, but it looks only every 30 seconds
+(every half second during the first 15 seconds), so a peak shorter than that can be
+missed, and a job that ends within a fraction of a second shows `NA`. The BLAST rules show a peak about
+as large as the BLAST database, around 225 GiB for `core_nt`, although BLAST's own
+memory is about 2 GB; [Running BacFlux](running.md#memory) explains why.
+
+These are the rules that write one: every rule that runs a tool once per sample with
+several threads, and `filter_long_reads`, whose Filtlong runs on one thread but holds a
+score for every read in memory (and, with short-read guidance, the k-mers of the
+Illumina reads). The once-per-run database downloads and set-ups write none, and
+neither do the other single-thread steps: BacFlux's own scripts, the BlobTools tables
+(`blob_json`, `blob_table` and their `_final` versions), the index builds
+(`index_contigs`, `index_selected_contigs`), ABRicate (`amr_contigs`), the adapter
+search (`blast_adapters`) and the Medaka model check (`check_medaka_model`).
+
+| Rule | Tool | When it runs |
+|---|---|---|
+| `map_phix` | Bowtie2: the reads against PhiX | `[illumina, hybrid]` |
+| `trim_adapters` | fastp | `[illumina, hybrid]` |
+| `raw_long_read_qc`, `filtered_long_read_qc` | NanoPlot | `[nanopore, hybrid]` |
+| `trim_ont_adapters` | fastplong | `[nanopore, hybrid]`, unless `ont_adapter: off` |
+| `filter_long_reads` | Filtlong | `[nanopore, hybrid]` |
+| `illumina_assembly` | SPAdes | `[illumina, hybrid]` |
+| `map_sel_contigs` | Bowtie2: the Illumina reads against the kept contigs | `[hybrid]` |
+| `ont_assembly` | Flye | `[nanopore, hybrid]` |
+| `fix_start` | dnaapler | `[nanopore, hybrid]` |
+| `long_read_consensus` | Medaka | `[nanopore, hybrid]`, unless `medaka_model: false` |
+| `short_read_correction` | BWA and Polypolish | `[hybrid]` |
+| `compare_hybrid_assemblies` | Snippy: the differences between the assembly stages | `[hybrid]` |
+| `map_contigs` | Bowtie2 with short reads, minimap2 with long reads, minimap2 of the contigs against themselves in contigs mode | all modes |
+| `blast_contigs` | BLAST against `blast_db` | all modes |
+| `blast_final_contigs` | BLAST of the finished genome | `[nanopore, hybrid]` |
+| `map_final_contigs` | minimap2: the long reads against the delivered genome | `[hybrid]` |
+| `genome_assembly_evaluation` | QUAST | all modes |
+| `completeness_and_contamination` | CheckM | all modes |
+| `map_evaluation` | Qualimap | `[illumina, nanopore, hybrid]` |
+| `taxonomic_assignment` | GTDB-Tk | all modes |
+| `annotation` | Bakta | all modes |
+| `functional_annotation` | eggNOG-mapper | all modes |
+| `secondary_metabolites_analysis` | antiSMASH | all modes |
+| `cazyme_gene_cluster` | dbCAN | all modes |
+| `structure_annotation` | Baktfold | `baktfold.run: true` |
+| `trait_structure_query`, `trait_structure_search` | ProstT5, then Foldseek against EcoFoldDB | `traits.run: true` |
+| `map_amr_db` | BBMap against CARD | `[illumina, hybrid]` |
+| `plasmid_search` | Platon | all modes |
+| `viral_identification_virsorter2` | VirSorter2 | `phage.caller: virsorter2`, the default |
+| `genomad_end_to_end` | geNomad | `phage.caller: genomad` |
+| `viral_quality` | CheckV | all modes |
+| `amrfinderplus`, `isescan`, `conjscan` | AMRFinderPlus, ISEScan, MacSyFinder with CONJScan | `mobilome.run: true` |
+| `icescan` | MacSyFinder with ICEscan | the `icescan` layer |
+| `tncentral_blast`, `iceberg_blast` | BLAST | the `tncentral` and `iceberg` layers |
+| `assembly_depth`, `isosdb_map` | BBMap | the `isosdb` layer, `[illumina, hybrid]` |
+
+An output folder made with an earlier release gets these files only for the steps that
+run again; Snakemake does not run a finished step again just to measure it.
+
+### `logs/run_outcome.tsv`
+
+How each run ended: one row per start of Snakemake that ran jobs, the latest last.
+When a run ends, BacFlux adds the row and prints one line about it near the end of the
+console output, followed only by Snakemake's last few lines (the path of its log, the
+time the run took and, after a failure, `WorkflowError: …`):
+
+```text
+[BacFlux] RUN SUCCEEDED: every requested file is complete (outcome written to /data/out/logs/run_outcome.tsv).
+[BacFlux] ERROR run: 1 job(s) failed, so the run is incomplete: annotation (sample=S1). Their logs: /data/out/logs/annotation_S1.log. Fix the cause and start the same command again; the jobs that finished are not repeated (outcome written to /data/out/logs/run_outcome.tsv).
+```
+
+| Column | What it holds |
+|---|---|
+| `finished` | when the run ended, local date and time to the second (`2026-11-27T14:05:09`) |
+| `outcome` | `success` or `failure` |
+| `failed_jobs` | the jobs that failed, each as `rule (wildcards)`, separated by `;`; `-` when none failed |
+| `job_logs` | the logs of those jobs, separated by `;`; `-` when none failed |
+| `snakemake_log` | Snakemake's own log of that start, in `.snakemake/log/` of the launch folder |
+
+The failed jobs come from Snakemake's own log. A run stopped with Ctrl-C in the
+terminal, or by a batch system at its time limit, is a `failure` too: the signal stops
+the running jobs as well, so the row names them, and the line says that the run was
+stopped and which jobs did not finish, instead of asking for a cause to fix:
+
+```text
+[BacFlux] ERROR run: the run was stopped (Ctrl-C, or a kill signal such as a batch system's time limit), and 2 job(s) did not finish: annotation (sample=S1), annotation (sample=S2). Their logs: … Start the same command again; the jobs that finished are not repeated (outcome written to …).
+```
+
+When the log names no job that did not finish (a stop signal sent to Snakemake alone,
+which lets the running jobs finish first, or Snakemake started with `--quiet`), the row
+has `-` in both job columns. Neither the row nor the line comes from a dry run, from a
+start that finds nothing to do, from a start stopped by a check before any job ran, or
+from a Snakemake killed outright (`kill -9`, a power cut).
 
 ---
 

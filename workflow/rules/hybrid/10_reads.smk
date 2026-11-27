@@ -178,6 +178,9 @@ rule map_phix:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/map_phix_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/map_phix_{sample}.tsv"
     shell:
         """
         bowtie2 \
@@ -230,6 +233,9 @@ rule trim_adapters:
     threads: capped_cpus(16)
     log:
         LOGS + "/trim_adapters_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/trim_adapters_{sample}.tsv"
     shell:
         """
         fastp \
@@ -275,6 +281,9 @@ rule raw_long_read_qc:
     threads: capped_cpus(8)
     log:
         LOGS + "/raw_long_read_qc_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/raw_long_read_qc_{sample}.tsv"
     shell:
         """
         # NanoPlot can write its stats file before --outdir exists under load.

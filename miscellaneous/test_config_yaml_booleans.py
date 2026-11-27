@@ -107,6 +107,34 @@ def ecofolddb_names_in_gene_table():
     return sorted(names)
 
 
+# The five databases every run needs, and for each the file that BacFlux looks for
+# inside it before any job starts (_required_database_dir in 00_common.smk).
+REQUIRED_DATABASE_PROBES = {
+    "bakta_db": "version.json",
+    "blast_db": "nodes.dmp",
+    "eggnog_db": "eggnog.db",
+    "gtdbtk_db": os.path.join("metadata", "metadata.txt"),
+    "platon_db": "mps.dmnd",
+}
+
+
+def make_required_database_stubs(db_dir):
+    """Stub copies of the five required databases, under db_dir; returns {key: folder}.
+
+    Each folder holds an empty copy of the file the start-up check looks for, so the
+    check passes without a real database. blast_db also gets names.dmp: rule
+    blob_json takes nodes.dmp and names.dmp as inputs, so a dry run that plans the
+    whole workflow needs both. Also used by test_final_report_integration.py."""
+    folders = {}
+    for key, probe in REQUIRED_DATABASE_PROBES.items():
+        folder = os.path.join(db_dir, key)
+        os.makedirs(os.path.dirname(os.path.join(folder, probe)), exist_ok=True)
+        open(os.path.join(folder, probe), "w").close()
+        folders[key] = folder
+    open(os.path.join(folders["blast_db"], "names.dmp"), "w").close()
+    return folders
+
+
 def find_snakemake():
     """The snakemake next to this Python (same conda env), or the one on PATH."""
     beside_python = os.path.join(os.path.dirname(sys.executable), "snakemake")
@@ -152,14 +180,11 @@ class TestConfigYamlBooleans(unittest.TestCase):
             open(os.path.join(illumina_dir, name), "w").close()
         open(os.path.join(nanopore_dir, "SAMPLE1_ont.fastq.gz"), "w").close()
 
-        # Database paths are not opened while the workflow is read, with one
-        # exception: the BlobTools rule names two NCBI taxonomy files in blast_db
-        # as inputs, so a dry run that builds the whole job list needs them to exist.
+        # The five required databases are checked while the workflow is read: each
+        # must be an existing folder holding the one file the check looks for.
+        # Empty stub files pass that check (make_required_database_stubs, above).
         db_dir = os.path.join(root, "db")
-        blast_db = os.path.join(db_dir, "blast_db")
-        os.makedirs(blast_db)
-        for name in ("nodes.dmp", "names.dmp"):
-            open(os.path.join(blast_db, name), "w").close()
+        cls.database_folders = make_required_database_stubs(db_dir)
 
         # The shipped template, with its empty placeholders filled in. The links
         # are only checked for being set, so placeholder addresses do.
@@ -169,9 +194,8 @@ class TestConfigYamlBooleans(unittest.TestCase):
         config["input"]["illumina_dir"] = illumina_dir
         config["input"]["nanopore_dir"] = nanopore_dir
         config["directories"]["output_dir"] = os.path.join(root, "out")
-        for key in ("bakta_db", "eggnog_db", "gtdbtk_db", "platon_db"):
-            config["directories"][key] = os.path.join(db_dir, key)
-        config["directories"]["blast_db"] = blast_db
+        for key, folder in cls.database_folders.items():
+            config["directories"][key] = folder
         config["links"]["phix_link"] = "https://example.org/phix.fna.gz"
         config["links"]["card_link"] = "https://example.org/card.tar.bz2"
         cls.base_config = config
@@ -353,6 +377,83 @@ class TestConfigYamlBooleans(unittest.TestCase):
             with self.subTest(key=key, word=word):
                 self.assert_stops({key: BARE_WORD_SLOT}, word,
                                   f"[BacFlux] {key} is {read_as}", "not as a number")
+
+    # ── ON/OFF keys: an on/off value, and the message names the key ──
+
+    def test_a_switch_that_is_not_on_or_off_stops_naming_the_key(self):
+        # One dry run per switch, each written as a word that is neither on nor off.
+        # The message must name the key, quote the value and list what is accepted.
+        # medaka_model_fallback_auto and short_read_guidance are written in the mode
+        # that reads them; the others are read in every mode.
+        cases = (
+            ("mobilome.run", {}),
+            ("mobilome.icescan.run", {}),
+            ("mobilome.require_trna_boundary_for_high", {}),
+            ("traits.run", {}),
+            ("baktfold.run", {}),
+            ("baktfold.fast", {}),
+            ("parameters.eggnog.dbmem", {}),
+            ("parameters.decontamination.discard_no_hit", {}),
+            ("parameters.hybrid.short_read_guidance", {"mode": "hybrid"}),
+            ("parameters.nanopore.medaka_model_fallback_auto", {"mode": "nanopore"}),
+        )
+        for key, other_changes in cases:
+            with self.subTest(key=key):
+                changes = dict(other_changes)
+                changes[key] = "maybe"
+                self.assert_stops(changes, None,
+                                  f"[BacFlux] {key} is 'maybe', which is not an on/off value",
+                                  "true or false (yes/no, on/off and 1/0")
+
+    def test_a_switch_written_as_yes_or_1_is_still_read_as_on(self):
+        # The words that mean on and off still work as before: a quoted "yes" and
+        # the number 1 switch the mobilome module on, as an unquoted true does.
+        for value in ("yes", 1):
+            with self.subTest(value=value):
+                status, output = self.dry_run({"mobilome.run": value})
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn("amr_mge_colocalisation", output)
+
+    # ── Required paths: output_dir and the five databases ──
+
+    def test_an_empty_or_blank_required_path_stops_naming_the_key(self):
+        # "" is the shipped template's placeholder; None is a key left blank
+        # (nothing after the colon). Both must stop the run with the key's name.
+        for key in ("output_dir", "bakta_db", "blast_db", "eggnog_db", "gtdbtk_db", "platon_db"):
+            for value in ("", None):
+                with self.subTest(key=key, value=value):
+                    self.assert_stops({f"directories.{key}": value}, None,
+                                      f"[BacFlux] directories.{key} is missing or empty")
+
+    def test_a_required_path_written_as_a_bare_off_or_on_stops(self):
+        # YAML reads an unquoted off as the boolean false, which names no folder; it
+        # must not become a folder called "False" inside the launch folder.
+        for key, word, read_as in (("output_dir", "off", "an unquoted off"),
+                                   ("bakta_db", "false", "an unquoted off"),
+                                   ("platon_db", "yes", "an unquoted on")):
+            with self.subTest(key=key, word=word):
+                self.assert_stops({f"directories.{key}": BARE_WORD_SLOT}, word,
+                                  f"[BacFlux] directories.{key} is {read_as}",
+                                  "It must be the path of a folder")
+
+    def test_a_database_path_that_does_not_exist_stops(self):
+        missing = os.path.join(self.tmp.name, "no_such_folder")
+        for key in REQUIRED_DATABASE_PROBES:
+            with self.subTest(key=key):
+                self.assert_stops({f"directories.{key}": missing}, None,
+                                  f"[BacFlux] directories.{key} is '{missing}', "
+                                  f"which is not an existing directory")
+
+    def test_a_database_folder_without_its_probe_file_stops(self):
+        # An existing folder that is not the database, e.g. the folder one level
+        # above it. The message names the file it looked for.
+        empty_folder = os.path.join(self.tmp.name, "an_empty_folder")
+        os.makedirs(empty_folder, exist_ok=True)
+        for key, probe in REQUIRED_DATABASE_PROBES.items():
+            with self.subTest(key=key):
+                self.assert_stops({f"directories.{key}": empty_folder}, None,
+                                  f"[BacFlux] directories.{key} is '{empty_folder}', "
+                                  f"but it has no '{probe}'")
 
     # ── What must still parse ──
 

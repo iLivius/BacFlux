@@ -106,6 +106,9 @@ if USE_MEDAKA:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/long_read_consensus_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/long_read_consensus_{sample}.tsv"
         shell:
             # check_medaka_model already validated the NAME (or resolved auto), so
             # a failure here is a RUNTIME one — model weights not installed (no

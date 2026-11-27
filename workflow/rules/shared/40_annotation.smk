@@ -144,6 +144,9 @@ rule annotation:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/annotation_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/annotation_{sample}.tsv"
     shell:
         # The organism name for Bakta: the genus in the one-line KEPT_GENUS file,
         # i.e. the genus holding most of the contigs decontamination kept. The
@@ -246,6 +249,9 @@ rule functional_annotation:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/functional_annotation_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/functional_annotation_{sample}.tsv"
     shell:
         # emapper.py expects both directories to exist already, hence the mkdir.
         # {params.dbmem_flag} is an empty string on the default path and adds
@@ -381,6 +387,9 @@ rule secondary_metabolites_analysis:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/secondary_metabolites_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/secondary_metabolites_analysis_{sample}.tsv"
     shell:
         """
         antismash \
@@ -401,10 +410,11 @@ rule secondary_metabolites_analysis:
 #
 # Does: downloads the .tar.gz and its .sha256; reads the expected hash out of the
 #       .sha256 (first field of line 1); computes the tarball's actual hash; and
-#       hard-fails on `test "$expected" = "$actual"` if the two differ, so a
-#       truncated or tampered download can never be extracted quietly. Only on a
-#       match does it extract (flattening the top-level directory) and write the
-#       verified hash into the sentinel.
+#       stops if the two differ, so a truncated or tampered download can never be
+#       extracted quietly. The stop writes into the log which file failed, both
+#       checksums and what to do next. Only on a match does it extract
+#       (flattening the top-level directory) and write the verified hash into the
+#       sentinel.
 # Produces:
 #   dbcan_db       = DBCAN_DB_DIR, the extracted database. Its version folder name
 #                    is DERIVED FROM links.dbcan_link in 00_common.smk
@@ -458,10 +468,23 @@ if not DBCANDB:
             wget --progress=dot:giga -O "$TAR" "{params.dbcan_db_url}" > "{log}" 2>&1
             wget --progress=dot:giga -O "$SHA" "{params.sha_url}" >> "{log}" 2>&1
 
-            # verify checksum
+            # Compare the archive's checksum with the one published beside it. On a
+            # mismatch, write which file and both checksums into the log, then stop.
+            # Snakemake then deletes this rule's folder, the downloaded archive with
+            # it, so the next start downloads both files again.
             expected="$(awk 'NR==1{{print $1}}' "$SHA")"
             actual="$(sha256sum "$TAR" | awk '{{print $1}}')"
-            test "$expected" = "$actual"
+            if [ "$expected" != "$actual" ]; then
+                echo "ERROR: the dbCAN archive does not match its published checksum." >> "{log}"
+                echo "  archive:  {params.dbcan_db_url}" >> "{log}"
+                echo "  expected: $expected (first field of {params.sha_url})" >> "{log}"
+                echo "  actual:   $actual (sha256sum of the downloaded archive)" >> "{log}"
+                echo "The download was cut short or changed on its way. Start the run again" >> "{log}"
+                echo "to download both files again. If the mismatch comes back, check that" >> "{log}"
+                echo "links.dbcan_link names the archive its .sha256 file was made for." >> "{log}"
+                exit 1
+            fi
+            echo "Checksum OK ($actual)." >> "{log}"
 
             # extract (flatten top-level directory)
             tar -xzf "$TAR" -C "{output.dbcan_db}" --strip-components=1 >> "{log}" 2>&1
@@ -553,6 +576,9 @@ rule cazyme_gene_cluster:
     threads: capped_cpus(24)
     log:
         LOGS + "/cazyme_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/cazyme_gene_cluster_{sample}.tsv"
     shell:
         """
         # CAZyme annotation of protein sequences
@@ -730,6 +756,9 @@ if BAKTFOLD_RUN:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/structure_annotation_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/structure_annotation_{sample}.tsv"
         shell:
             # The ProstT5 step runs in PyTorch, which by default starts a thread
             # per core of the computer; OMP_NUM_THREADS and MKL_NUM_THREADS hold it
@@ -1008,6 +1037,9 @@ if TRAITS_RUN:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/trait_structure_query_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/trait_structure_query_{sample}.tsv"
         shell:
             # The awk program reads Bakta's protein FASTA one record at a time:
             # it joins a record's sequence lines first, so it works whether or
@@ -1104,6 +1136,9 @@ if TRAITS_RUN:
         threads: capped_cpus(24)
         log:
             LOGS + "/trait_structure_search_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/trait_structure_search_{sample}.tsv"
         shell:
             # The results database is removed as soon as the table is written,
             # so with --notemp, which keeps temp() outputs, search_tmp/ holds

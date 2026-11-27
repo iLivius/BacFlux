@@ -171,6 +171,9 @@ if HAS_SHORT_READS:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/map_contigs_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_contigs_{sample}.tsv"
         shell:
             """
             bowtie2 \
@@ -226,6 +229,9 @@ elif HAS_LONG_READS:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/map_contigs_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_contigs_{sample}.tsv"
         shell:
             """
             minimap2 \
@@ -278,6 +284,9 @@ else:
         threads: CPUS
         log:
             LOGS + "/map_contigs_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_contigs_{sample}.tsv"
         shell:
             # No -x preset: contigs against themselves, exactly as v1 FastaFlux.
             """
@@ -345,6 +354,9 @@ rule blast_contigs:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/blast_contigs_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/blast_contigs_{sample}.tsv"
     shell:
         """
         BLASTDB={params.dir} \
@@ -414,6 +426,9 @@ if NEEDS_FINAL_BLAST:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/blast_final_contigs_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/blast_final_contigs_{sample}.tsv"
         shell:
             """
             BLASTDB={params.dir} \
@@ -698,6 +713,9 @@ if LONGREAD_SCREEN:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/map_final_contigs_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_final_contigs_{sample}.tsv"
         shell:
             """
             minimap2 \

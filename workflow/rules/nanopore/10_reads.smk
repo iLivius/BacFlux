@@ -67,6 +67,9 @@ rule raw_long_read_qc:
     threads: capped_cpus(8)
     log:
         LOGS + "/raw_long_read_qc_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/raw_long_read_qc_{sample}.tsv"
     shell:
         """
         # NanoPlot can write its stats file before --outdir exists under load.
@@ -147,6 +150,9 @@ rule filter_long_reads:
         "../../envs/filtlong.yaml"
     log:
         LOGS + "/filter_long_reads_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/filter_long_reads_{sample}.tsv"
     shell:
         """
         filtlong \
@@ -185,6 +191,9 @@ rule filtered_long_read_qc:
     threads: capped_cpus(8)
     log:
         LOGS + "/filtered_long_read_qc_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/filtered_long_read_qc_{sample}.tsv"
     shell:
         """
         # NanoPlot can write its stats file before --outdir exists under load.

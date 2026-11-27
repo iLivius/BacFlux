@@ -171,11 +171,12 @@ and the rest BacFlux fetches itself on the first run that needs them, or all at
 once with the `download_all` target. Sizes, download recipes and the config keys
 that hold the paths are all on [Reference databases](databases.md).
 
-Required database keys must exist and point to prepared databases. A missing
-key stops configuration parsing, whereas an empty or invalid path may fail later,
-when the database is used. For the eight optional local-database paths, BacFlux
-also checks for an existing directory and database-specific files during planning.
-A successful dry run does not establish that every database is complete.
+Required database keys must exist and point to prepared databases. A missing or
+empty key, a path that is not a directory, and a directory without the file that
+only that database has all stop the run while the workflow is read, before any job
+starts. The eight optional local-database paths get the same kind of check when
+they are set. The databases themselves are not opened then, so a successful dry run
+does not establish that every database is complete.
 
 ## Next
 

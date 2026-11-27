@@ -46,28 +46,32 @@ Details of what moved are in [Coming from v1](getting-started/from-v1.md).
 
 ## A database path is wrong
 
-Where a bad path is caught depends on which key it is, and the difference matters:
-some cost you seconds, one costs you the length of the run up to that rule.
+Every path below is checked while Snakemake reads the workflow, so a dry run catches
+it, before any job starts.
 
-| Config key | Caught | What you see |
-|---|---|---|
-| `input.illumina_dir`, `nanopore_dir`, `contigs_dir` | parse time | `[BacFlux] input.contigs_dir is not an existing directory: '/no/such/dir'` |
-| `directories.vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db`; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | parse time | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
-| `directories.checkv_db` | parse time | `[BacFlux] directories.checkv_db is '…', but that directory holds 0 CheckV database(s) (looking for */genome_db/checkv_reps.faa).` |
-| `links.dbcan_link`, plus `phix_link` and `card_link` in the modes that need them, and `ecofolddb_link` or `directories.ecofolddb_db` with `traits.run: true` | parse time | the missing key is named |
-| `directories.blast_db` | DAG build (so, a dry run) | `MissingInputException in rule blob_json … affected files: <blast_db>/names.dmp, <blast_db>/nodes.dmp` |
-| `directories.bakta_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | **not checked** | the tool fails when its own rule runs |
+| Config key | What you see |
+|---|---|
+| `input.illumina_dir`, `nanopore_dir`, `contigs_dir` | `[BacFlux] input.contigs_dir is not an existing directory: '/no/such/dir'` |
+| `directories.output_dir`, and the five databases you provide, left empty | `[BacFlux] directories.bakta_db is missing or empty, but every run needs it. …` |
+| `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | `[BacFlux] directories.platon_db is '/data/db/platon', but it has no 'mps.dmnd'. Point it at the Platon database folder (db/ in Platon's archive) …` |
+| `directories.vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db`; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
+| `directories.checkv_db` | `[BacFlux] directories.checkv_db is '…', but that directory holds 0 CheckV database(s) (looking for */genome_db/checkv_reps.faa).` |
+| `links.dbcan_link`, plus `phix_link` and `card_link` in the modes that need them, and `ecofolddb_link` or `directories.ecofolddb_db` with `traits.run: true` | the missing key is named |
 
-Seven of the eight optional database keys share one check: a file that can only exist
-inside a real copy of that particular database — `Done_all_setup` for VirSorter2,
-`aro_index.tsv` for CARD, `version.txt` for geNomad, `dbCAN.hmm` for dbCAN,
-`clusterblast/` for antiSMASH, `swissprot.dbtype` for Baktfold, `EcoFoldDB.dbtype` for
-EcoFoldDB (function `_resolve_optional_db_dir` in `00_common.smk`). A directory that
-exists but holds the wrong thing is therefore still caught. `checkv_db` is the
-exception, because it is the one key that points at the *parent* of the versioned
-database folder; it is checked for exactly one `*/genome_db/checkv_reps.faa`
-underneath, so aiming a level too high or too low is caught as well (the `CHECKVDB`
-check in `00_common.smk`).
+The five databases you provide, and seven of the eight optional database keys, share
+one kind of check: the directory must exist and hold a file that can only exist inside
+a real copy of that particular database. For the five you provide, that is
+`version.json` for Bakta, `nodes.dmp` for `blast_db`, `eggnog.db` for eggNOG,
+`metadata/metadata.txt` for GTDB-Tk and `mps.dmnd` for Platon (function
+`_required_database_dir` in `00_common.smk`); for the optional ones, `Done_all_setup`
+for VirSorter2, `aro_index.tsv` for CARD, `version.txt` for geNomad, `dbCAN.hmm` for
+dbCAN, `clusterblast/` for antiSMASH, `swissprot.dbtype` for Baktfold,
+`EcoFoldDB.dbtype` for EcoFoldDB (function `_resolve_optional_db_dir`). A directory
+that exists but holds the wrong thing, such as the folder one level above the
+database, is therefore caught. `checkv_db` is the exception, because it is the one key
+that points at the *parent* of the versioned database folder; it is checked for
+exactly one `*/genome_db/checkv_reps.faa` underneath, so aiming a level too high or
+too low is caught as well (the `CHECKVDB` check in `00_common.smk`).
 
 `ecofolddb_db` gets a second check: every EcoFoldDB entry that the trait profile's
 gene dictionary, `trait_genes_v1.tsv`, uses must be listed in the copy's
@@ -77,18 +81,17 @@ fails this check, and the message names the missing entries. Point the key at th
 `EcoFoldDB_v2.0/` folder of the Zenodo archive instead, or leave it empty to let the
 workflow download that archive.
 
-!!! warning "Four of the five required databases are read, not verified"
+!!! warning "The check finds the right folder, not a complete database"
 
-    `bakta_db`, `eggnog_db`, `gtdbtk_db` and `platon_db` are taken from the config
-    as given (the constants `BAKTADB`, `DMNDDB`, `GTDBTKDB` and `PLATONDB` in
-    `00_common.smk`; `DMNDDB` is eggNOG's). Set all four to paths that do not exist and
-    a dry run still builds the whole job list without complaint; the failure comes
-    later, inside Bakta, eggNOG-mapper, GTDB-Tk or Platon, which for the first three
-    is an hour or more into the run. `blast_db` escapes this only because BlobTools
-    reads `names.dmp` and `nodes.dmp` out of it, and those are declared rule inputs.
-
-    Check all five paths by hand before a long batch. What each one should contain
-    is on [Reference databases](getting-started/databases.md).
+    The start-up check looks for one file in each database folder; it opens no
+    database. A copy that is incomplete, damaged or of the wrong release passes it,
+    and fails only when Bakta, BLAST, eggNOG-mapper, GTDB-Tk or Platon reads it, which
+    for some is an hour or more into the run. Platon's failure does not even stop the
+    run: the sample's `verified_plasmids.txt` then says that Platon exited with an
+    error, and its plasmid answers are `not_assessed`. The `parameters.nt_version` files inside
+    `blast_db` (the BLAST volumes themselves) are not checked either. What each
+    database should contain, and which releases fit, is on
+    [Reference databases](getting-started/databases.md).
 
 ## Out of memory
 
@@ -210,6 +213,26 @@ Zenodo at all.
   `directories.ecofolddb_db`. The download is then skipped. Which folder each key
   wants is under
   [Pointing at a copy you already hold](getting-started/databases.md#pointing-at-a-copy-you-already-hold).
+
+## The dbCAN download does not match its checksum
+
+!!! warning "Symptom"
+
+    Rule `cazyme_db_download` fails, and `logs/cazyme_db_download.log` ends with
+    `ERROR: the dbCAN archive does not match its published checksum.`, followed by the
+    link of the archive and the two checksums, the expected one and the one of the
+    downloaded file.
+
+**Cause.** The archive downloaded from `links.dbcan_link` does not have the SHA-256
+checksum written in the `.sha256` file published beside it (the same address, ending in
+`.sha256` instead of `.tar.gz`). Usually the download was cut short; less often, the link
+names an archive the `.sha256` file was not made for. Snakemake deletes the rule's
+folder, the downloaded archive with it, so nothing unchecked is unpacked or used.
+
+**Fix.** Start the run again: both files are downloaded again. If the mismatch comes
+back, check `links.dbcan_link`; the default points at a Zenodo record whose two files
+belong together. Or download and check the archive on another computer, unpack it, and
+point `directories.dbcan_db` at the unpacked folder, as described in the section above.
 
 ## `medaka_model: auto` cannot infer a model
 

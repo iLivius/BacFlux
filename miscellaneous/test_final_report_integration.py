@@ -66,12 +66,10 @@ def input_config(tmp_path_factory):
 
     databases = root / "databases"
     databases.mkdir()
-    for key in ("bakta_db", "eggnog_db", "gtdbtk_db", "platon_db", "blast_db"):
-        folder = databases / key
-        folder.mkdir()
-        config["directories"][key] = str(folder)
-    for name in ("nodes.dmp", "names.dmp"):
-        (databases / "blast_db" / name).touch()
+    # The five required databases, each a folder holding the one file the start-up
+    # check looks for (the same stubs the start-up tests use).
+    for key, folder in config_tests.make_required_database_stubs(str(databases)).items():
+        config["directories"][key] = folder
     config["links"]["phix_link"] = "https://example.org/phix.fna.gz"
     config["links"]["card_link"] = "https://example.org/card.tar.bz2"
 

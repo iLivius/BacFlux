@@ -408,6 +408,9 @@ if HAS_SHORT_READS:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/map_amr_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_amr_db_{sample}.tsv"
         shell:
             # Column 5 of BBMap's covstats is Covered_percent; the >=70 threshold
             # and the legend header text below are v1's, kept verbatim. The awk

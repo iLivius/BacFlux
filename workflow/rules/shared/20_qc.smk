@@ -166,6 +166,9 @@ rule genome_assembly_evaluation:
     threads: capped_cpus(24)
     log:
         LOGS + "/assembly_evaluation_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/genome_assembly_evaluation_{sample}.tsv"
     shell:
         # The shell expands the *.fasta glob, not Snakemake; the files are
         # guaranteed to be there because genomes_dir is an input of this rule.
@@ -238,6 +241,9 @@ rule completeness_and_contamination:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/completeness_and_contamination_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/completeness_and_contamination_{sample}.tsv"
     shell:
         # `checkm qa` takes the lineage_wf OUTPUT directory as its second
         # positional argument — the one holding bins/ and storage/ — and not the
@@ -315,6 +321,9 @@ if HAS_READS:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/map_evaluation_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/map_evaluation_{sample}.tsv"
         shell:
             # Qualimap reports on the read mapping; nothing downstream reads it. Same guard
             # as QUAST: make the output directory, tolerate the tool, note the log.

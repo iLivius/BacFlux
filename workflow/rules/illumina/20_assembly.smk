@@ -79,6 +79,9 @@ rule illumina_assembly:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/illumina_assembly_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/illumina_assembly_{sample}.tsv"
     shell:
         """
         OMP_NUM_THREADS={threads} \

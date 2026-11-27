@@ -152,7 +152,8 @@ the file lists the keys:
 | sample names | none of the refused characters listed under [Input](#input-all-modes) | Stops naming the offending sample |
 | Illumina samples | every R1 has its R2 | Stops naming the missing mate |
 | hybrid samples | present in both input directories | Stops listing samples missing from either side |
-| `directories.output_dir` and the five required databases | present | Stops with a `KeyError` naming the key |
+| `directories.output_dir` | set: not missing, blank or `""` | Stops naming the key |
+| `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | set; an existing directory; holding a file only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db` (eggNOG), `metadata/metadata.txt` (GTDB-Tk), `mps.dmnd` (Platon) | Stops naming the key and, for a folder without that file, the file it looked for |
 | `directories.checkv_db` | holds exactly one `*/genome_db/checkv_reps.faa` | Stops, and says to give the parent directory |
 | `directories.vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db` | a directory, holding a file only that database has | Stops naming the missing probe file |
 | `directories.baktfold_db` | the same check, made only when `baktfold.run` or `traits.run` is true | Stops naming the missing probe file |
@@ -175,12 +176,12 @@ the file lists the keys:
 | `mobilome.coverage_profile` | a fraction in `(0, 1]` | Stops, and says it is a fraction, not a percentage |
 | `mobilome.icescan.run` | has a `url` or a `dir` to use | Stops |
 | `mobilome.isosdb.fasta_url` | `family_map_url` set alongside it | Stops |
-| any boolean key | recognisable as true/false | Stops naming the value |
+| any on/off key: `mobilome.run`, `mobilome.icescan.run`, `baktfold.run`, `traits.run`, `discard_no_hit`, `eggnog.dbmem`, … | `true` or `false`; `yes`/`no`, `on`/`off` and `1`/`0` are read the same way | Stops naming the key and the value, and lists those values |
 | any number key: `resources.threads`, `ram_gb`, `runtime_hours`; `parameters.long_read_qc.min_length`, `keep_percent`, `length_weight`; `traits.max_gene_gap`; and in `mobilome`, `max_composite_span_bp`, `coverage_profile`, `contig_boundary_bp` and the `min_*` thresholds of `tncentral`, `iceberg` and `isosdb` | a number, not a bare `on` or `off` and not text; a blank value takes the default | Stops, saying how YAML read the value, or that it is not a number, and what number the key takes |
 
 Each stop ends the run with exit status 1, so a wrapper script or a cluster
-submission sees the failure. Most messages begin with `[BacFlux]`; a missing
-required key is reported by Python as a `KeyError` naming it.
+submission sees the failure. Every message begins with `[BacFlux]`, except for a
+missing `mode`, which Python reports as a `KeyError` naming it.
 
 !!! note "Unquoted `on`, `off`, `yes` and `no`"
 
@@ -199,18 +200,19 @@ required key is reported by Python as a `KeyError` naming it.
     | any key that takes a number: the three `resources`, `min_length`, `keep_percent`, `length_weight`, `max_gene_gap`, and the mobilome thresholds such as `coverage_profile` and `min_identity` | stops, saying how YAML read the value and what number the key takes. A number has no off: write the value itself, e.g. `keep_percent: 100`, which rejects no read by percentage |
     | a block written as one value, e.g. `decontamination: off` or `mobilome: on` | stops. Decontamination is switched off with `mode: off` inside its block and the mobilome module with `run: false` inside its block; phage calling has no off switch |
 
-`bakta_db`, `eggnog_db`, `gtdbtk_db` and `platon_db` are passed to their tools as
-written and are not checked before the run: a path that does not exist passes a dry
-run, and the error appears when Bakta, eggNOG-mapper, GTDB-Tk or Platon starts. A
-wrong `blast_db` is caught by a dry run, because the `names.dmp` and `nodes.dmp`
-files inside it are declared rule inputs; the `parameters.nt_version` subfolder is
-not checked. A successful dry run therefore does not prove that every required
-database is usable. The optional
-`directories.*_db` overrides are the exception — each is validated the moment it
-is set (`baktfold_db` only when `baktfold.run` or `traits.run` is true,
-`ecofolddb_db` only when `traits.run` is true), which is why
+The five required databases are checked before any job starts: each must be an
+existing directory holding the file the table above names, one that only a real copy
+of that database has. That catches a forgotten path, a typing error and the folder
+one level above or below the right one (the parent of Bakta's `db/`, say). The
+check opens no database, so a copy that is incomplete or of the wrong release still
+fails only when its tool runs, and the `parameters.nt_version` files inside
+`blast_db` are not checked. A successful dry run therefore does not prove that every
+required database is usable. The optional `directories.*_db` overrides get the same
+kind of check the moment they are set (`baktfold_db` only when `baktfold.run` or
+`traits.run` is true, `ecofolddb_db` only when `traits.run` is true), which is why
 `config/config_v2_test_examples.yaml` leaves them out of its four minimal per-mode
-dry-run configs.
+dry-run configs; its header shows how to make stub copies of the five required ones
+for a dry run on a computer that does not hold them.
 
 What the run prints back while parsing is worth reading: the active mode, the
 phage caller, the decontamination policy, one line per discovered sample, and —
@@ -300,7 +302,7 @@ directories:
 
 | Key | What it does | Notes |
 |---|---|---|
-| `output_dir` | Root for every result and log, plus every database the workflow downloads for itself | Created if absent. May be relative: it is resolved to an absolute path automatically. |
+| `output_dir` | Root for every result and log, plus every database the workflow downloads for itself | Created if absent. May be relative: it is resolved to an absolute path automatically. Must be set: left empty, it stops the run instead of putting the results in the folder Snakemake was started from. |
 
 Reusing one output directory across runs is what stops the self-downloaded
 databases being fetched again. Conda environments do **not** live here: Snakemake
@@ -310,8 +312,10 @@ avoids rebuilding them. See [running BacFlux](running.md).
 
 ### The five databases you provide
 
-Required in every mode. None of them has a fallback behind it, so a missing key
-stops the run rather than quietly resolving to something wrong.
+Required in every mode. None of them has a fallback behind it, so a missing or
+empty key stops the run rather than quietly resolving to something wrong, and so
+does a path that is not a directory holding the file listed under
+[What is checked before anything starts](#what-is-checked-before-anything-starts).
 
 | Key | What it points at |
 |---|---|

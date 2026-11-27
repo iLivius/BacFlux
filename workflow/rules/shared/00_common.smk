@@ -88,8 +88,9 @@ from snakemake.io import glob_wildcards
 #
 # Keys that really are on/off switches (mobilome.run, discard_no_hit, ...) are
 # read with _config_bool(), defined in section 5b, and a bare true or false is
-# exactly what they should get. medaka_model is the one word key that also takes a
-# boolean (false skips Medaka); section 8 reads it without this check.
+# exactly what they should get; any value that is not an on/off value stops the
+# run with a message naming the key. medaka_model is the one word key that also
+# takes a boolean (false skips Medaka); section 8 reads it without this check.
 #
 # These checks look only at the config, never at the input data, and they are
 # the same in every mode, so under the house rule above they run unconditionally.
@@ -377,16 +378,108 @@ else:
 # objects would mean rewriting that "+" style to Path's "/" everywhere, in this
 # file and in every rule module. An absolute string root gets the actual goal (no
 # workdir side effect, no forced-absolute inputs) without that churn.
-OUT = str(Path(config["directories"]["output_dir"]).resolve())
 
-# Database directories. Required for every mode (each mode annotates, assigns
-# taxonomy, screens for plasmids, etc.), so bracket access is intentional: a
-# missing database key should stop the run, not default to something wrong.
-BAKTADB  = config["directories"]["bakta_db"]
-BLASTDB  = config["directories"]["blast_db"]
-DMNDDB   = config["directories"]["eggnog_db"]
-GTDBTKDB = config["directories"]["gtdbtk_db"]
-PLATONDB = config["directories"]["platon_db"]
+
+def _required_directory_setting(config_key):
+    # Read one path the config MUST give, from directories.<config_key>.
+    #   Takes in: the key's name under directories, e.g. "output_dir".
+    #   Does:     stops the run when the key is missing, left blank or "". The
+    #             shipped config/config.yaml leaves every path empty on purpose, so
+    #             a copy in which one was forgotten would otherwise go on with
+    #             the wrong place: an empty output_dir becomes the folder
+    #             Snakemake was started in (so the results land there), and an
+    #             empty database path reaches its tool, which fails only when its
+    #             step runs, possibly hours later. An unquoted on/off, yes/no or
+    #             true/false stops it too (_stop_on_yaml_bool, section 0): YAML
+    #             turns it into a boolean, which names no folder, and str() would
+    #             make it a folder called "False" or "True".
+    #   Produces: the value as text, exactly as the config gives it. A path is text
+    #             already, so a valid config hands the rules the same text as before
+    #             and re-runs nothing; str() matters only for a folder name that YAML
+    #             reads as a number (2024, say), which os.path would otherwise take
+    #             for a file handle. Used for output_dir (just below) and by
+    #             _required_database_dir.
+    value = (config.get("directories") or {}).get(config_key)
+    _stop_on_yaml_bool(f"directories.{config_key}", value, "the path of a folder")
+    if value is None or str(value).strip() == "":
+        sys.exit(
+            f"[BacFlux] directories.{config_key} is missing or empty, but every run "
+            f"needs it. Set it in your config (config/config.yaml lists every key)."
+        )
+    return str(value)
+
+
+OUT = str(Path(_required_directory_setting("output_dir")).resolve())
+
+
+def _required_database_dir(config_key, probe_relpath, hint):
+    # Read one of the five databases the user downloads, from
+    # directories.<config_key>, and check it before any job starts.
+    #   Takes in: the key's name under directories (e.g. "bakta_db"); a file that
+    #             only a real copy of that database holds (probe_relpath, written
+    #             relative to the database folder); and the last sentence of the
+    #             stop message, which says what the folder should hold.
+    #   Does:     stops the run when the key is missing or empty
+    #             (_required_directory_setting), when the path is not an existing
+    #             directory, or when the directory lacks the probe file. That
+    #             catches the usual mistakes: a forgotten path, a typing error, and
+    #             the folder one level above or below the right one (the parent
+    #             of Bakta's db/, say). The optional databases further down are
+    #             checked the same way (_resolve_optional_db_dir).
+    #   Produces: the path exactly as the config gives it, so a valid config hands
+    #             the rules the same text as before and re-runs nothing.
+    path = _required_directory_setting(config_key)
+    if not os.path.isdir(path):
+        sys.exit(
+            f"[BacFlux] directories.{config_key} is '{path}', which is not an "
+            f"existing directory. {hint}"
+        )
+    if not os.path.exists(os.path.join(path, probe_relpath)):
+        sys.exit(f"[BacFlux] directories.{config_key} is '{path}', but it has no '{probe_relpath}'. {hint}")
+    return path
+
+
+# The five databases every mode needs: each mode annotates (Bakta, eggNOG-mapper),
+# screens for contaminants and checks plasmids against BLAST hits (blast_db),
+# assigns taxonomy (GTDB-Tk) and screens for plasmids (Platon). BacFlux never
+# downloads them (docs/getting-started/databases.md says how). The probe file for
+# each is one its tool reads before anything else:
+#   bakta_db  : version.json, which Bakta reads to check that the database fits
+#               its release.
+#   blast_db  : nodes.dmp, the NCBI taxonomy that BlobTools reads beside the BLAST
+#               volumes (blob_json takes it as an input, too).
+#   eggnog_db : eggnog.db, the annotation database eggNOG-mapper reads from its
+#               --data_dir.
+#   gtdbtk_db : metadata/metadata.txt, where GTDB-Tk reads the release's version.
+#   platon_db : mps.dmnd, Platon's protein database. This check matters most for
+#               Platon: rule plasmid_search keeps the run going when Platon fails,
+#               so a wrong platon_db would not stop the run, and every plasmid
+#               answer would quietly become not_assessed.
+BAKTADB = _required_database_dir(
+    "bakta_db", "version.json",
+    "Point it at the Bakta database folder, the one holding bakta.db and version.json "
+    "(db/ or db-light/ in Bakta's archive).",
+)
+BLASTDB = _required_database_dir(
+    "blast_db", "nodes.dmp",
+    "Point it at the folder holding the BLAST database volumes (core_nt or nt_prok) "
+    "and, beside them, the NCBI taxonomy files nodes.dmp and names.dmp.",
+)
+DMNDDB = _required_database_dir(
+    "eggnog_db", "eggnog.db",
+    "Point it at the eggNOG-mapper data folder, the one holding eggnog.db and "
+    "eggnog_proteins.dmnd.",
+)
+GTDBTKDB = _required_database_dir(
+    "gtdbtk_db", os.path.join("metadata", "metadata.txt"),
+    "Point it at the GTDB-Tk release folder itself (release232/ for R232), the one "
+    "holding metadata/, markers/ and taxonomy/.",
+)
+PLATONDB = _required_database_dir(
+    "platon_db", "mps.dmnd",
+    "Point it at the Platon database folder (db/ in Platon's archive), the one "
+    "holding mps.dmnd and refseq-plasmids.tsv.",
+)
 
 # CheckV's path is OPTIONAL — hence .get() rather than bracket access. Unlike the
 # five required databases above, BacFlux can fetch this one itself, so naming a
@@ -699,6 +792,12 @@ ADAPTER_LIST_FILES = [
     os.path.join(WORKFLOW_DIR, "data", "adapters", "univec_pacbio_mgi.fasta"),
 ]
 
+# The helper that records how a run ended. No rule runs it: the onsuccess and
+# onerror handlers at the end of workflow/Snakefile load it as a module when the
+# run ends, and it adds one row to RUN_OUTCOME_TSV (section 4) and prints one line.
+# Stdlib-only Python, tested outside Snakemake (`pytest workflow/scripts`).
+RUN_OUTCOME_SCRIPT = os.path.join(WORKFLOW_DIR, "scripts", "run_outcome", "run_outcome.py")
+
 
 # ──────────────────── 3a. Resource accessors ───────────────────
 # Single source of truth for compute limits. .get with a default means a config
@@ -874,13 +973,62 @@ TRAITS_WORKBOOK = DIR_WORKBOOKS + "/{sample}_traits.xlsx"
 
 # Cross-cutting output locations, sitting alongside the numbered stages rather
 # than inside any one of them. Needed as of this file (not before): v1's rules
-# wrote log:/benchmark: as bare relative strings (e.g. "logs/foo_{sample}.log"),
+# wrote their logs as bare relative strings (e.g. "logs/foo_{sample}.log"),
 # which only landed under output_dir because workdir: put the process there.
 # Now that workdir: is gone (see section 2), every rule must build these
 # explicitly off an absolute root, or a log would silently land wherever the
 # user happened to launch from instead of next to the run's actual output.
-LOGS  = OUT + "/logs"
-BENCH = OUT + "/benchmarks"
+LOGS       = OUT + "/logs"        # one log per rule and sample (one per rule for the once-per-run rules)
+BENCHMARKS = LOGS + "/benchmarks" # the time and memory each tool step used (see below)
+
+# How each run ended: one row per start of Snakemake that ran jobs (when it
+# ended, success or failure, the failed jobs and their logs). No rule makes it:
+# the end-of-run handlers at the bottom of workflow/Snakefile add the row, so
+# Snakemake never plans it as a job.
+RUN_OUTCOME_TSV = LOGS + "/run_outcome.tsv"
+
+# The benchmark files: how much time and memory each tool step needed.
+# Every rule that runs a tool once per sample with several threads names one,
+# and so does filter_long_reads: Filtlong runs on one thread, but it holds a
+# score for every read in memory, and with short-read guidance (hybrid) also the
+# k-mers of the Illumina reads, so it can need several GB. That covers the
+# assemblers, the polishers, every read mapping, the BLAST searches, CheckM,
+# QUAST and Qualimap, GTDB-Tk, Bakta, eggNOG-mapper, antiSMASH, dbCAN, Baktfold,
+# the trait profile's structure steps, Platon, the phage callers and CheckV, and
+# the mobilome tools. Left out: the once-per-run database downloads and set-ups,
+# whose time is mostly the network's, and the other single-thread steps:
+# BacFlux's own scripts, the BlobTools tables, the index builds, ABRicate, the
+# adapter search and the Medaka model check. docs/reference/output.md lists the
+# rules on both sides.
+# Each of those rules names its file with Snakemake's `benchmark:` directive,
+# right after its log: BENCHMARKS + "/<rule>_{sample}.tsv", named after the rule
+# (not after its log, whose name is sometimes shortened), so that a rule's file
+# is easy to find. miscellaneous/test_benchmark_files.py checks that every such
+# rule has one, named this way.
+# Snakemake watches the job while it runs and, once the job has worked, writes
+# the file: a small tab-separated table with a header line and one line of
+# measurements. Among them are the wall-clock time (columns s and h:m:s), the
+# peak memory (max_rss, in MB of 1024 x 1024 bytes) and the CPU time (cpu_time,
+# in seconds); docs/reference/output.md lists every column.
+# What they are for: the memory and time each step really needed is what a
+# computer, or the memory and time a cluster job asks for (section 3a), must be
+# sized for, and few tools print it themselves. Nothing in the workflow reads
+# the files. Points to know:
+#   * Snakemake adds up the memory of every program the job starts, but it looks
+#     only every 30 seconds (every half second during the first 15 seconds), so a
+#     peak shorter than that can be missed.
+#   * A job that fails writes no file. When a job that worked before fails on a
+#     re-run, its older file stays.
+#   * The BLAST rules show a peak about as large as the BLAST database (about
+#     225 GiB for core_nt). BLAST maps the database files into its memory and
+#     reads them through, and Linux counts every mapped page it has read as
+#     BLAST's resident memory. Those pages are page cache: memory in which Linux
+#     keeps files that programs have read, and which it can free at any moment
+#     and read from disk again. BLAST's own memory is about 2 GB.
+#     docs/reference/running.md ("Memory") says what this means on a cluster.
+#   * Adding the directive to a rule re-runs nothing that has already finished:
+#     Snakemake checks only the files that later steps read, and nothing reads
+#     these (tested with Snakemake 9.27.1).
 
 # The ONE canonical assembly hand-off. Every mode's front end ends by writing this
 # exact file, and every rule in 03.* – 08.* consumes ONLY this file, so the
@@ -1507,10 +1655,21 @@ def _as_decontam_text(value):
     return str(value).strip()
 
 
-def _config_bool(value, default=False):
-    # Interpret boolean-like YAML values predictably, so "yes"/"true"/"on"/1 all
-    # mean True and "no"/"false"/"off"/0 all mean False. Anything unrecognised is
-    # a config mistake and raises rather than being silently coerced.
+def _config_bool(key, value, default=False):
+    # Read one ON/OFF key from the config.
+    #   Takes in: the key's full name for the message (e.g. "mobilome.run"), its
+    #             value as Snakemake loaded it from the config (None when the key
+    #             is missing or left blank), and the value to use in that case.
+    #   Does:     true, yes, on and 1 mean on; false, no, off and 0 mean off, in
+    #             any mix of capitals. YAML already turns an unquoted true, yes or
+    #             on into the boolean True (and false, no or off into False), so a
+    #             boolean is taken as it is. Anything else, an empty quoted ""
+    #             included, is a mistake in the config: guessing would switch a
+    #             step on or off that the user did not mean to.
+    #   Produces: True or False. For any other value, a [BacFlux] message that
+    #             names the key, the value and the accepted values, and exit
+    #             status 1, before any job starts. A valid value gives the same
+    #             True or False as before, so no finished job re-runs.
     if value is None:
         return default
     if isinstance(value, bool):
@@ -1520,7 +1679,10 @@ def _config_bool(value, default=False):
         return True
     if text in {"false", "0", "no", "off"}:
         return False
-    raise ValueError(f"Invalid boolean config value: {value!r}")
+    sys.exit(
+        f"[BacFlux] {key} is {value!r}, which is not an on/off value. It must be "
+        f"true or false (yes/no, on/off and 1/0 are read the same way)."
+    )
 
 
 # ── Mobilome / AMR-mobility module (stage 08), opt-in and default OFF ──
@@ -1644,6 +1806,7 @@ FILTLONG_LENGTH_WEIGHT = _config_number(
 # When it is off, the hybrid filter passes nanopore's flags plus --length_weight,
 # which at its default of 1 is filtlong's own default.
 HYBRID_SHORT_READ_GUIDANCE = _config_bool(
+    "parameters.hybrid.short_read_guidance",
     ((config.get("parameters", {}) or {}).get("hybrid", {}) or {}).get("short_read_guidance"),
     False,
 )
@@ -1657,7 +1820,7 @@ FILTLONG_TARGET_BASES = 500000000
 
 
 # ── Mobilome settings, resumed ──
-MOBILOME_RUN = _config_bool(_mobilome_cfg.get("run"), False)
+MOBILOME_RUN = _config_bool("mobilome.run", _mobilome_cfg.get("run"), False)
 
 # The composite-transposon span limit. A CONVENTION, not biology: two IS copies
 # further apart than this are not treated as one composite element. The
@@ -1698,6 +1861,7 @@ MOBILOME_BOUNDARY_BP = _config_number(
 # Cargo assignment does not depend on this switch: an unresolved boundary always
 # leaves the interval at the machinery span, so nothing is ever invented either way.
 MOBILOME_REQUIRE_TRNA_BOUNDARY = _config_bool(
+    "mobilome.require_trna_boundary_for_high",
     _mobilome_cfg.get("require_trna_boundary_for_high"), False)
 
 # ── The TnCentral naming layer (ladder tier 4) ──
@@ -1806,7 +1970,7 @@ if MOBILOME_RUN:
 # EITHER layer is on, and the Baktfold block below must know this switch before
 # it decides whether to look for the database.
 _traits_cfg = config.get("traits") or {}
-TRAITS_RUN = _config_bool(_traits_cfg.get("run"), False)
+TRAITS_RUN = _config_bool("traits.run", _traits_cfg.get("run"), False)
 
 
 # ── Structure-based names for hypothetical proteins (Baktfold), opt-in ──
@@ -1845,8 +2009,8 @@ TRAITS_RUN = _config_bool(_traits_cfg.get("run"), False)
 #                        for the directory()-wipe reason given at
 #                        secondary_metabolites_db in shared/40_annotation.smk.
 _baktfold_cfg = config.get("baktfold") or {}
-BAKTFOLD_RUN = _config_bool(_baktfold_cfg.get("run"), False)
-BAKTFOLD_FAST = _config_bool(_baktfold_cfg.get("fast"), False)
+BAKTFOLD_RUN = _config_bool("baktfold.run", _baktfold_cfg.get("run"), False)
+BAKTFOLD_FAST = _config_bool("baktfold.fast", _baktfold_cfg.get("fast"), False)
 BAKTFOLD_DB_NEEDED = BAKTFOLD_RUN or TRAITS_RUN
 BAKTFOLDDB = ""
 if BAKTFOLD_DB_NEEDED:
@@ -2185,7 +2349,7 @@ else:
     SPADES_KMER_FLAG = "-k " + ",".join(str(k) for k in _ks)
 
 _eggnog_params = (config.get("parameters", {}) or {}).get("eggnog") or {}
-EGGNOG_DBMEM = _config_bool(_eggnog_params.get("dbmem"), False)
+EGGNOG_DBMEM = _config_bool("parameters.eggnog.dbmem", _eggnog_params.get("dbmem"), False)
 EGGNOG_DBMEM_GB = 42   # eggnog.db is 39 GB on disk; 42 leaves headroom for emapper.
 if EGGNOG_DBMEM:
     # Guard: at least ONE --dbmem job must fit in the declared budget, or the rule
@@ -2281,7 +2445,9 @@ def _decontam_settings(default_mode):
     settings["exclude_genera"] = _as_decontam_text(settings.get("exclude_genera", ""))
     settings["exclude_genera_file"] = _as_decontam_text(settings.get("exclude_genera_file", ""))
     settings["sample_overrides"] = _as_decontam_text(settings.get("sample_overrides", ""))
-    settings["discard_no_hit"] = str(_config_bool(settings.get("discard_no_hit"), False)).lower()
+    settings["discard_no_hit"] = str(_config_bool(
+        "parameters.decontamination.discard_no_hit", settings.get("discard_no_hit"), False
+    )).lower()
     return settings
 
 
@@ -2633,7 +2799,10 @@ if HAS_LONG_READS:
     # Opt-in middle option: when an EXPLICIT model is invalid, fall back to
     # auto-inference instead of failing. Default off — an explicit choice is
     # honoured or reported, never silently swapped for a guess.
-    MEDAKA_MODEL_FALLBACK_AUTO = _config_bool(_lr_params.get("medaka_model_fallback_auto"), False)
+    MEDAKA_MODEL_FALLBACK_AUTO = _config_bool(
+        f"parameters.{MODE}.medaka_model_fallback_auto",
+        _lr_params.get("medaka_model_fallback_auto"), False,
+    )
 
     # In auto mode only an explicit *fast* Medaka model switches Flye to
     # --nano-raw (fast basecalling => noisier reads); otherwise assume

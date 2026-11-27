@@ -290,6 +290,9 @@ if PHAGE_CALLER == "genomad":
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/genomad_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/genomad_end_to_end_{sample}.tsv"
         shell:
             """
             genomad end-to-end \
@@ -444,6 +447,9 @@ if PHAGE_CALLER == "virsorter2":
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/viral_identification_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/viral_identification_virsorter2_{sample}.tsv"
         shell:
             # Put the env's own bin first so VS2 subprocesses resolve in-env tools
             # (fix part 3 above); without it they hunt for the nested envs that
@@ -649,6 +655,9 @@ rule viral_quality:
     threads: capped_cpus(24)
     log:
         LOGS + "/viral_quality_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/viral_quality_{sample}.tsv"
     shell:
         # The database directory is resolved at runtime rather than being passed in
         # (ported verbatim from v1): find the single genome_db/checkv_reps.faa,

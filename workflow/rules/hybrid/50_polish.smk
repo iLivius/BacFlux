@@ -117,6 +117,9 @@ rule short_read_correction:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/short_read_correction_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/short_read_correction_{sample}.tsv"
     shell:
         """
         mkdir -p $(dirname {output.draft_copy})
@@ -224,6 +227,9 @@ rule compare_hybrid_assemblies:
     threads: capped_cpus(24)
     log:
         LOGS + "/compare_hybrid_assemblies_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/compare_hybrid_assemblies_{sample}.tsv"
     shell:
         """
         snippy \

@@ -96,6 +96,9 @@ rule ont_assembly:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/ont_assembly_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/ont_assembly_{sample}.tsv"
     shell:
         """
         flye \
@@ -164,6 +167,9 @@ rule fix_start:
     threads: capped_cpus(24)
     log:
         LOGS + "/fix_start_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/fix_start_{sample}.tsv"
     shell:
         """
         dnaapler all \
@@ -252,6 +258,9 @@ if USE_MEDAKA:
             runtime = LONG_RUNTIME_MINUTES,
         log:
             LOGS + "/long_read_consensus_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/long_read_consensus_{sample}.tsv"
         shell:
             # check_medaka_model already validated the NAME (or resolved auto), so
             # a failure here is a RUNTIME one — model weights not installed and no

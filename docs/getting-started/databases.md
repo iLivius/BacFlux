@@ -218,7 +218,10 @@ every other environment built beforehand, with `--conda-create-envs-only`:
 
 Two things it does not fetch:
 
-- **the five databases you download by hand**, above;
+- **the five databases you download by hand**, above. Have them in place first:
+  every Snakemake command checks their folders while it reads the workflow,
+  `download_all` and `--conda-create-envs-only` included, and stops if one is
+  missing;
 - **the Medaka model weights** in the long-read modes. The model check that
   downloads them reads the filtered long reads, so it cannot run before they exist.
   A long-read run with no internet needs that check to have run once on a computer
@@ -280,11 +283,14 @@ tool's own environment for geNomad, VirSorter2 and CheckV; the mobilome layers f
 with `curl`, `wget` and `unzip` from theirs. The computer needs nothing beyond the standard
 Unix utilities ([Installation](installation.md)).
 
-**A wrong required path is not always caught at parse time.** The five
-`directories.*_db` values are read but not opened while the plan is built. Some are
-then caught by the dry run because they are named as rule inputs — a `blast_db` with no
-`nodes.dmp` beside it fails there — and the rest surface when the tool runs. A dry run
-that reaches the job table means the plan is sound, not that every database is
+**A wrong required path stops the run at once; a damaged database does not.** Each of
+the five `directories.*_db` values must be an existing directory holding one file that
+only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db`
+(eggNOG), `metadata/metadata.txt` (GTDB-Tk) and `mps.dmnd` (Platon). A dry run checks
+this before any job starts, so an empty path, a typo or the folder one level above the
+database stops it with the key's name. The databases themselves are not opened, so a
+copy that is incomplete or of the wrong release surfaces only when its tool runs. A dry
+run that reaches the job table means the plan is sound, not that every database is
 complete.
 
 **Disk.** The five databases under [The five you download](#the-five-you-download)

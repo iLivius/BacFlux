@@ -237,7 +237,7 @@ if MOBILOME_RUN and not (0.0 < MOBILOME_COVERAGE_PROFILE <= 1.0):
 # OFF unless the user both switches it on AND gives a source, because turning it
 # on downloads a CC BY-NC-SA (non-commercial) model set.
 _icescan_cfg = ((config.get("mobilome") or {}).get("icescan") or {})
-ICESCAN_ENABLED = _config_bool(_icescan_cfg.get("run"), False)
+ICESCAN_ENABLED = _config_bool("mobilome.icescan.run", _icescan_cfg.get("run"), False)
 ICESCAN_URL = str(_icescan_cfg.get("url") or "").strip()
 ICESCAN_SHA256 = str(_icescan_cfg.get("sha256") or "").strip()
 # A models directory the user already holds (one CONTAINING an ICEscan/ folder)
@@ -432,6 +432,9 @@ if MOBILOME_RUN:
         threads: capped_cpus(8)
         log:
             LOGS + "/mobilome_amrfinderplus_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/amrfinderplus_{sample}.tsv"
         shell:
             # The organism file is EMPTY whenever no curated organism matched,
             # which is the common case for environmental isolates. An empty file
@@ -514,6 +517,9 @@ if MOBILOME_RUN:
         threads: capped_cpus(8)
         log:
             LOGS + "/mobilome_isescan_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/isescan_{sample}.tsv"
         shell:
             # `|| true` on the tool itself, then create the directory
             # unconditionally: "no IS found" exits non-zero on some inputs and is
@@ -748,6 +754,9 @@ if MOBILOME_RUN:
         threads: capped_cpus(8)
         log:
             LOGS + "/mobilome_conjscan_{sample}.log"
+        # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+        benchmark:
+            BENCHMARKS + "/conjscan_{sample}.tsv"
         shell:
             """
             rm -rf {output.conjscan_dir}
@@ -998,6 +1007,9 @@ if MOBILOME_RUN:
             threads: capped_cpus(8)
             log:
                 LOGS + "/mobilome_icescan_{sample}.log"
+            # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+            benchmark:
+                BENCHMARKS + "/icescan_{sample}.tsv"
             shell:
                 """
                 rm -rf {output.icescan_dir}
@@ -1312,6 +1324,9 @@ if MOBILOME_RUN:
             threads: capped_cpus(8)
             log:
                 LOGS + "/mobilome_tncentral_blast_{sample}.log"
+            # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+            benchmark:
+                BENCHMARKS + "/tncentral_blast_{sample}.tsv"
             shell:
                 """
                 blastn \
@@ -1645,6 +1660,9 @@ if MOBILOME_RUN:
             threads: capped_cpus(8)
             log:
                 LOGS + "/mobilome_iceberg_blast_{sample}.log"
+            # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+            benchmark:
+                BENCHMARKS + "/iceberg_blast_{sample}.tsv"
             shell:
                 """
                 blastn \
@@ -1862,6 +1880,9 @@ if MOBILOME_RUN:
                 runtime = LONG_RUNTIME_MINUTES,
             log:
                 LOGS + "/mobilome_assembly_depth_{sample}.log"
+            # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+            benchmark:
+                BENCHMARKS + "/assembly_depth_{sample}.tsv"
             shell:
                 """
                 bbmap.sh \
@@ -1909,6 +1930,9 @@ if MOBILOME_RUN:
                 runtime = LONG_RUNTIME_MINUTES,
             log:
                 LOGS + "/mobilome_isosdb_map_{sample}.log"
+            # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+            benchmark:
+                BENCHMARKS + "/isosdb_map_{sample}.tsv"
             shell:
                 """
                 bbmap.sh \

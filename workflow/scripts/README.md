@@ -16,6 +16,10 @@ is by sight and needs no grepping:
 | `60_plasmid/` | `workflow/rules/shared/60_plasmid.smk` |
 | `80_mobilome/` | `workflow/rules/shared/80_mobilome.smk` |
 | `90_report/` | `workflow/rules/shared/90_report.smk` |
+| `run_outcome/` | `workflow/Snakefile`: the two handlers at its end, which record how a run ended |
+
+`run_outcome/` is the one directory not named after a rule file: no rule runs its
+script. The handlers at the end of the Snakefile load it as a module when a run ends.
 
 **A script sitting loose in this directory, not in a numbered one, is not part of a
 workflow run.** It is a maintenance tool you run by hand. Right now that is

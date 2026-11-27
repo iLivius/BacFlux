@@ -106,6 +106,9 @@ rule ont_assembly:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/ont_assembly_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/ont_assembly_{sample}.tsv"
     shell:
         """
         flye \
@@ -181,6 +184,9 @@ rule fix_start:
     threads: capped_cpus(24)
     log:
         LOGS + "/fix_start_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/fix_start_{sample}.tsv"
     shell:
         """
         dnaapler all \

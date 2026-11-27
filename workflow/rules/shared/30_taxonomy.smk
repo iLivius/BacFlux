@@ -112,6 +112,9 @@ rule taxonomic_assignment:
         runtime = LONG_RUNTIME_MINUTES,
     log:
         LOGS + "/taxonomic_assignment_{sample}.log"
+    # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
+    benchmark:
+        BENCHMARKS + "/taxonomic_assignment_{sample}.tsv"
     shell:
         # GTDBTK_DATA_PATH is how GTDB-Tk finds its reference release; :q quotes
         # the database path in case it contains spaces.

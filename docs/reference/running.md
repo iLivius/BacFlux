@@ -74,7 +74,10 @@ execution, model downloads or the contents of every database:
 |---|---|
 | `mode` missing, or not one of the four | where `MODE` is set |
 | `phage.caller` that is neither `genomad` nor `virsorter2` | where `PHAGE_CALLER` is set |
+| `directories.output_dir`, or one of the five databases you provide, missing or empty | `_required_directory_setting()` |
+| one of those five databases that is not a directory, or holds something other than that database | `_required_database_dir()` |
 | an optional `directories.*` database path that is not a directory, or holds something other than that database | `_resolve_optional_db_dir()` |
+| an on/off key, such as `mobilome.run`, written as something other than an on/off value | `_config_bool()` |
 | `resources.threads`, `ram_gb` or `runtime_hours` that is not a whole number of 1 or more | `_whole_number()` |
 | `parameters.eggnog.dbmem: true` with `resources.ram_gb` below 42 | `EGGNOG_DBMEM_GB` |
 | `parameters.decontamination.mode` or `auto_vote` that is not one of its options | `_decontam_settings()` |
@@ -231,6 +234,36 @@ A single computer ignores `runtime`, and uses `mem_mb` only when the launch line
 passes `--resources mem_mb=N`: each heavy step then counts as `ram_gb` × 1024 MB
 against N, so with N at or below that figure only one heavy step runs at a time.
 
+### What each step really used
+
+Every tool step records its time and peak memory in
+`logs/benchmarks/<rule>_<sample>.tsv` ([Output files](output.md#logsbenchmarks) lists
+the steps and the columns). After a first run on your own data, those are the figures
+to size `ram_gb`, `runtime_hours` and a cluster's `--default-resources` from.
+
+The two BLAST screens, `blast_contigs` and `blast_final_contigs`, show a peak about as
+large as the BLAST database: about 225 GiB for `core_nt`. BLAST's own memory is about
+2 GB. The rest is the database itself: BLAST maps the database files into its memory
+and reads them through, and Linux counts every page it has read as BLAST's resident
+memory. Those pages are page cache, memory in which Linux keeps files that programs
+have read, and which it frees as soon as a program needs the memory, reading the file
+from disk again later. What that means:
+
+- On one computer, nothing needs doing: other programs take the memory back as they
+  need it. Two BLAST jobs running at once share the cached pages, although each one's
+  figure shows the whole database.
+- Under a memory limit enforced by the kernel, such as a Slurm job confined to its
+  memory request, the cached pages count against the job, but the kernel frees them
+  before it stops anything. BLAST then reads the database from disk again and runs
+  more slowly.
+- A scheduler that checks each job's resident memory at intervals and stops the jobs
+  over their request can count those pages and stop BLAST near 225 GiB. On such a
+  cluster, ask for about 230 GB for the two BLAST rules, by adding
+  `--set-resources blast_contigs:mem_mb=235520 blast_final_contigs:mem_mb=235520` to
+  the launch line, or ask the administrators whether the check can leave such pages
+  out: Slurm, for one, can be set to exclude shared pages from the figure it checks
+  (`JobAcctGatherParams=NoShared`).
+
 ### eggNOG `--dbmem`
 
 eggNOG-mapper's annotation phase does random-access lookups into the 39 GB
@@ -261,6 +294,14 @@ refused at parse time rather than allowed to fail on the first job.
 
 Snakemake rebuilds only what is missing or out of date, so an interrupted run is
 relaunched with the same command. Everything that finished cleanly is kept.
+
+When a run ends, BacFlux says how in one line, followed only by Snakemake's last few
+lines (the path of its log and the time the run took): `[BacFlux] RUN SUCCEEDED: …`,
+or `[BacFlux] ERROR run: …` with the jobs that did not finish and their logs, which
+are the place to start. After Ctrl-C, or a batch system's time limit, the line says
+that the run was stopped. The same facts are kept as one row per run in
+`logs/run_outcome.tsv` ([Output files](output.md#logsrun_outcometsv)), so the outcome
+of an earlier run can still be read once the console is gone.
 
 An interruption leaves two conditions to check.
 
@@ -327,7 +368,7 @@ whole batch stopping. Fix the one sample, then resume with `--rerun-incomplete`.
 | `.snakemake/conda/` in the launch directory, or the `--conda-prefix` folder | the per-rule environments, and the Medaka model weights stored inside the medaka one | rebuilt from scratch, needs network |
 | `.snakemake/` metadata | what is up to date, and the lock | the next run recomputes more than it needs to |
 | under `output_dir` | the databases the workflow fetches and keeps — the PhiX genome and its Bowtie2 index, CARD, antiSMASH, dbCAN, CheckV, UniVec's Illumina adapters, the phage caller's own database, and the optional Baktfold, EcoFoldDB and mobilome databases | re-downloaded or rebuilt; for PhiX and CARD, see below |
-| `output_dir/logs/` | one log per rule and sample (`LOGS` in `00_common.smk`) | nothing recomputes; you lose the record |
+| `output_dir/logs/` | one log per rule and sample (`LOGS` in `00_common.smk`), the benchmark files of the tool steps (`benchmarks/`) and the outcome of each run (`run_outcome.tsv`) | nothing recomputes; you lose the record |
 
 The PhiX index and CARD are kept for a reason beyond saving a download. Snakemake
 redoes every step whose input is rebuilt, or newer than that step's results:
@@ -382,6 +423,9 @@ node.
 1. Copy the template and fill it in. Put every path on
    [shared storage](#cluster-storage), and set `resources.threads`, `ram_gb` and
    `runtime_hours` from the limits of the cluster ([table below](#cluster-resources)).
+   The five databases you download by hand must be in place before the next steps:
+   every Snakemake command checks their folders while it reads the workflow, and
+   stops if one is missing.
 
     ```bash
     conda activate snakemake

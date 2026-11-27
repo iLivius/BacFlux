@@ -16,21 +16,31 @@
 #     sample file. Sample discovery globs it while the workflow is being parsed
 #     and exits when it finds nothing, so a placeholder input path stops even
 #     `snakemake -n`.
-#   * directories.output_dir is only resolved to an absolute path. Nothing is
-#     created or written at parse time, so a placeholder is fine here.
-#   * The database DIRECTORIES (bakta_db, blast_db, …) are not opened at parse
-#     time either, so placeholders are fine. The OPTIONAL local-database keys
-#     (directories.checkv_db, vs2_db, antismash_db, dbcan_db, card_db,
-#     genomad_db) are the exception — each is validated the moment it is set, so
-#     leave them out unless they point at a real copy.
+#   * directories.output_dir must be set, but it is only resolved to an absolute
+#     path. Nothing is created or written at parse time, so a placeholder is fine
+#     here.
+#   * The five database DIRECTORIES (bakta_db, blast_db, eggnog_db, gtdbtk_db,
+#     platon_db) are checked at parse time: each must exist and hold one file
+#     that only a real copy of that database has (bakta_db: version.json,
+#     blast_db: nodes.dmp, eggnog_db: eggnog.db, gtdbtk_db: metadata/metadata.txt,
+#     platon_db: mps.dmnd). The databases themselves are not opened, so on a
+#     computer that does not hold them, empty stub files pass (commands below).
+#     The OPTIONAL local-database keys (directories.checkv_db, vs2_db,
+#     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way the
+#     moment they are set, so leave them out unless they point at a real copy.
 #   * The links each mode requires ARE validated: dbcan_link in every mode,
 #     phix_link and card_link wherever there are short reads. That is why the
 #     nanopore and contigs blocks below are shorter, not an oversight.
-#   For a pure parse check, stub the input dirs first, e.g.:
+#   For a pure parse check, stub the input dirs and the five databases first, e.g.:
 #         mkdir -p /tmp/bf/in/illumina && touch /tmp/bf/in/illumina/S1_R1.fastq.gz /tmp/bf/in/illumina/S1_R2.fastq.gz
 #         mkdir -p /tmp/bf/in/nanopore && touch /tmp/bf/in/nanopore/S1_ont.fastq.gz
 #         mkdir -p /tmp/bf/in/contigs  && touch /tmp/bf/in/contigs/S1.fasta
-#   then point input.<mode>_dir at those real dirs.
+#         mkdir -p /tmp/bf/db/bakta /tmp/bf/db/NCBI_core_nt /tmp/bf/db/eggnog /tmp/bf/db/gtdbtk/metadata /tmp/bf/db/platon
+#         touch /tmp/bf/db/bakta/version.json /tmp/bf/db/NCBI_core_nt/nodes.dmp /tmp/bf/db/NCBI_core_nt/names.dmp
+#         touch /tmp/bf/db/eggnog/eggnog.db /tmp/bf/db/gtdbtk/metadata/metadata.txt /tmp/bf/db/platon/mps.dmnd
+#   then point input.<mode>_dir and the five directories.*_db keys at those real
+#   dirs (nodes.dmp and names.dmp also let the dry run plan the BlobTools step,
+#   which takes both as inputs).
 #
 # None of the blocks sets `phage:` or `mobilome:`, so every dry run below uses
 # the defaults: VirSorter2 as the virus caller, and the mobilome module off.
