@@ -548,7 +548,7 @@ new file into `links.univec_sha256`: the message gives it, and the file is kept 
 
 !!! warning "Symptom"
 
-    A run of BacFlux v2.2.0 on an output folder made by an earlier version plans Filtlong,
+    A run of BacFlux v2.2.0 or later on an output folder made before v2.2.0 plans Filtlong,
     Flye and every later step again for each long-read sample.
 
 **Cause.** With `ont_adapter: detect` or a sequence, Filtlong reads the trimmed reads, a new
