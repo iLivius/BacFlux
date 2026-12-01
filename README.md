@@ -17,10 +17,14 @@ v2.3.0
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.11143917.svg)](https://doi.org/10.5281/zenodo.11143917)
 [![tests](https://github.com/iLivius/BacFlux/actions/workflows/tests.yml/badge.svg)](https://github.com/iLivius/BacFlux/actions/workflows/tests.yml)
 
-<!-- Workflow overview as a metro map, one coloured line per mode. GitHub shows the dark version to readers in dark mode and the light one otherwise. The detailed map is on the documentation home page (docs/index.md). -->
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/bacflux_overview_dark.png"><img src="docs/assets/bacflux_overview.png" alt="BacFlux v2.3.0 workflow overview as a metro map. One coloured line per mode (Illumina, hybrid, Nanopore, contigs) runs from the reads, or from an assembly, to one final genome; ONT reads are adapter-trimmed by fastplong before Filtlong. From there all four pass assembly QC (with a BLAST adapter screen), taxonomy, annotation (with optional Baktfold), AMR (ABRicate with four databases), plasmids and prophages to a MultiQC report and per-strain Excel workbooks. A dashed red line is the optional mobilome module. A magenta dash-dot line is the optional trait profile: ProstT5, Foldseek against EcoFoldDB and trait rules, fed by Bakta's proteins and gene names, antiSMASH regions and optional Baktfold names; its summary feeds the MultiQC report."></picture></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bacflux_workflow_dark.svg">
+    <img src="docs/assets/bacflux_workflow_light.svg" alt="BacFlux v2.3.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.">
+  </picture>
+</p>
 
-The detailed map, step by step, is on the [documentation home page](https://iLivius.github.io/BacFlux/).
+[Open the full-size map in the documentation](https://iLivius.github.io/BacFlux/#the-workflow-at-a-glance).
 
 ## 📖 Documentation
 
