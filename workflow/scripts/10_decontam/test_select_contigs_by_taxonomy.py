@@ -18,7 +18,11 @@ genus:
   * a stop after the files are written (no contig kept; the two inputs do not
     describe the same assembly): the audit table and the composition report
     are copied into the log first, because Snakemake deletes the outputs of a
-    failed job, and the message begins with [BacFlux] and names the log.
+    failed job, and the message begins with [BacFlux] and names the log;
+  * mode include with no genus to keep for this sample (an
+    include_genera_by_sample or sample_overrides file that leaves it out): the
+    run stops with a [BacFlux] message that names the sample and says where
+    to give a genus.
 
 No tools and no databases: a made-up BlobTools table and FASTA are written to a
 temporary folder and the script is run on them, the way rule select_contigs
@@ -472,6 +476,93 @@ class TestAuditSurvivesAStop(unittest.TestCase):
         log_text = read_text(log_path)
         self.assertLess(log_text.index("--- end of the copy"),
                         log_text.index("[BacFlux] contamination screen"))
+
+
+# ── Mode include with no genus to keep for this sample ───────────────────────
+# The start-up check in shared/00_common.smk stops an include policy that names
+# no genus anywhere. When the genera come from an include_genera_by_sample or a
+# sample_overrides file, that check cannot see whether every sample got one, so
+# a sample the file leaves out reaches the selector with an empty list. The
+# selector then stops the run with a message that names the sample and the
+# three places a genus can be given.
+
+def write_include_by_sample(folder, rows):
+    """Write an include_genera_by_sample table: the header (sample, genus), then
+    one line for each (sample, genus) pair given."""
+    path = os.path.join(folder, "include_by_sample.tsv")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("sample\tgenus\n")
+        for sample, genus in rows:
+            handle.write(f"{sample}\t{genus}\n")
+    return path
+
+
+class TestIncludeWithoutAGenus(unittest.TestCase):
+
+    def setUp(self):
+        # A new, empty folder for each test of this class, deleted with
+        # everything in it when the test ends, passed or failed (explained at
+        # TestSelectorRun.setUp above).
+        scratch = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+        self.addCleanup(scratch.cleanup)
+        self.folder = scratch.name
+
+    def test_a_sample_the_file_leaves_out_stops_with_its_name(self):
+        # The file gives a genus to another sample only, so SAMPLE1 has none.
+        by_sample = write_include_by_sample(self.folder, [("SAMPLE2", "GenusK")])
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include",
+                                                  "--include-genera-by-sample", by_sample])
+        self.assertEqual(out["process"].returncode, 1)
+        message = out["process"].stderr.strip()
+        self.assertTrue(message.startswith(
+            "[BacFlux] contamination screen, sample SAMPLE1: the decontamination mode "
+            "for this sample is include, but no genus to keep is given for this sample."),
+            message)
+        # The message says where a genus can be given: the three places the
+        # selector reads.
+        self.assertIn("parameters.decontamination.include_genera (used for every sample)",
+                      message)
+        self.assertIn("in a row for SAMPLE1 in the "
+                      "parameters.decontamination.include_genera_by_sample file", message)
+        self.assertIn("in the include_genera column of its row in the "
+                      "parameters.decontamination.sample_overrides file", message)
+        self.assertNotIn("Traceback", message)
+
+    def test_a_sample_the_file_names_is_screened_as_usual(self):
+        by_sample = write_include_by_sample(self.folder, [("SAMPLE1", "GenusK")])
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include",
+                                                  "--include-genera-by-sample", by_sample])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertEqual(read_text(out["list"]).split(), ["chrom_1"])
+
+    def test_an_override_row_with_mode_include_and_no_genus_stops_too(self):
+        # The run-wide mode is auto; the sample's row switches it to include
+        # and leaves the include_genera cell blank.
+        overrides = write_override(self.folder, "SAMPLE1\tinclude\t\t\t")
+        out = run_selector(self.folder, CONTIGS, ["--mode", "auto",
+                                                  "--sample-overrides", overrides])
+        self.assertEqual(out["process"].returncode, 1)
+        message = out["process"].stderr.strip()
+        self.assertTrue(message.startswith(
+            "[BacFlux] contamination screen, sample SAMPLE1: the decontamination mode "
+            "for this sample is include"), message)
+
+    def test_a_check_names_long_read_mode(self):
+        # In the hybrid second screen the mode is always long_read_mode, so the
+        # message names that setting.
+        by_sample = write_include_by_sample(self.folder, [("SAMPLE2", "GenusK")])
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include",
+                                                  "--include-genera-by-sample", by_sample,
+                                                  "--check-only"])
+        self.assertEqual(out["process"].returncode, 1)
+        self.assertIn("sample SAMPLE1: parameters.decontamination.long_read_mode is include, "
+                      "but no genus to keep is given", out["process"].stderr)
+
+    def test_decide_raises_a_value_error(self):
+        # decide() itself raises a ValueError; only the script's main() turns it
+        # into the message checked above.
+        with self.assertRaises(ValueError):
+            sel.decide("chrom_1", "GenusK", "include", [], [], True, None)
 
 
 if __name__ == "__main__":

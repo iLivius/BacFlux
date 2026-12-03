@@ -67,6 +67,12 @@ Snakemake deletes every output of a failed job, so before it stops, the script
 copies the audit table and the composition report into its log
 (copy_audit_to_log()), and the message names that log (job_log_name()).
 
+One problem found earlier, while the contigs are being judged, stops the run
+too, with a [BacFlux] message that names the sample and says where to give a
+genus (include_without_genus_message()): mode include with no genus to keep for
+this sample. Nothing is copied into the log then: the fault is a setting, and
+the audit table is not finished.
+
 How auto mode picks the genus
 -----------------------------
 Auto mode keeps one genus, plus its aliases (GENUS_EQUIVALENCE_ALIASES), and
@@ -480,6 +486,54 @@ def choose_label_genus(kept_votes):
     return choose_auto_genus(kept_votes)
 
 
+class IncludeListIsEmpty(ValueError):
+    """Raised by decide() when mode include has no genus to keep.
+
+    A ValueError with a name of its own, so that main() can tell this one stop
+    from any other error and end the script with a message that names the
+    sample and the settings to fix (include_without_genus_message()), instead
+    of Python's error report. Code that calls decide() directly, such as the
+    tests, still gets a ValueError, because this is one.
+    """
+
+
+def include_without_genus_message(sample, check_only):
+    """Write the message that stops the run when mode include has no genus for a sample.
+
+    How a run gets here. The start-up check in shared/00_common.smk stops an
+    include policy that names no genus anywhere. When include_genera is empty
+    but an include_genera_by_sample or sample_overrides file is set, that check
+    passes, because the files can give genera per sample; a sample the files
+    leave without a genus then reaches this script with an empty list.
+
+    The message lists the three places a genus to keep can come from, the same
+    three main() reads: the run-wide list, this sample's rows in the
+    include_genera_by_sample file, and the include_genera cell of its row in
+    the sample_overrides file.
+
+    Input:  the sample name, and whether --check-only was given. With it, this
+            is the hybrid second screen, whose mode is always
+            parameters.decontamination.long_read_mode, and the message names
+            that key. Without it, the mode is parameters.decontamination.mode or
+            the mode column of the sample's row in the sample_overrides file,
+            and the message says "the decontamination mode for this sample".
+    Output: the message, beginning with [BacFlux]; main() ends the script with
+            it (exit status 1).
+    """
+    if check_only:
+        which_mode = "parameters.decontamination.long_read_mode is include"
+    else:
+        which_mode = "the decontamination mode for this sample is include"
+    return (
+        f"[BacFlux] contamination screen, sample {sample}: {which_mode}, but no genus "
+        "to keep is given for this sample. Name at least one genus in "
+        "parameters.decontamination.include_genera (used for every sample), in a row "
+        f"for {sample} in the parameters.decontamination.include_genera_by_sample file, "
+        "or in the include_genera column of its row in the "
+        "parameters.decontamination.sample_overrides file."
+    )
+
+
 def decide(contig, genus, mode, include, exclude, discard_no_hit, auto_genus):
     """Return ("keep"|"remove", reason) for one contig.
 
@@ -530,10 +584,11 @@ def decide(contig, genus, mode, include, exclude, discard_no_hit, auto_genus):
 
     # Include mode is strict: the genus list is mandatory and everything outside
     # it goes. Empty here means the user asked for include and gave no genus, so
-    # raise rather than delete the whole assembly.
+    # raise rather than delete the whole assembly. main() catches this error
+    # (IncludeListIsEmpty) and stops with a message that names the sample.
     if mode == "include":
         if not include_keys:
-            raise ValueError("Mode 'include' requires at least one genus.")
+            raise IncludeListIsEmpty("Mode 'include' requires at least one genus.")
         if genus_key in include_keys:
             return "keep", "included_genus"
         if genus_matches(genus, include):
@@ -889,7 +944,18 @@ def main():
     with open(args.decisions, "w", encoding="utf-8") as decisions:
         decisions.write(DECISIONS_HEADER)
         for contig, genus in records:
-            action, reason = decide(contig, genus, mode, include, exclude, discard_no_hit, auto_genus)
+            # Mode include with no genus to keep stops the run, at the first
+            # contig that reaches the include test (decide() raises
+            # IncludeListIsEmpty). The message names the sample and where to give
+            # a genus. Nothing is copied into the log, unlike the two stops at
+            # the end of this function: the audit table is not finished, the
+            # composition report is not written yet, and the fault is a setting,
+            # not a contig.
+            try:
+                action, reason = decide(contig, genus, mode, include, exclude,
+                                        discard_no_hit, auto_genus)
+            except IncludeListIsEmpty:
+                sys.exit(include_without_genus_message(args.sample, args.check_only))
             audit_line = f"{contig}\t{genus}\t{action}\t{reason}\n"
             decisions.write(audit_line)
             audit_lines.append(audit_line)

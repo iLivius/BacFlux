@@ -2522,10 +2522,11 @@ print(
 )
 
 # An include policy with no genus anywhere is a config mistake, not a result: the
-# selector would stop with "Mode 'include' requires at least one genus" only when a
-# sample reaches it, after the whole assembly. Stop here instead. A sample_overrides
-# or include_genera_by_sample file can give genera per sample, so the check only
-# fires when none of the three places names any. It covers the first screen and,
+# selector would stop the run too, but only when a sample reaches it, after the
+# whole assembly. Stop here instead. A sample_overrides or include_genera_by_sample
+# file can give genera per sample, so the check only fires when none of the three
+# places names any; a sample those files leave without a genus is left to the
+# selector, whose message names the sample. It covers the first screen and,
 # in hybrid, the second (long_read_mode), which is a check but needs a list too.
 if not (DECONTAMINATION["include_genera"]
         or DECONTAMINATION["include_genera_by_sample"]
