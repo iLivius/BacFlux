@@ -3243,18 +3243,11 @@ if HAS_LONG_READS and USE_MEDAKA and MEDAKA_MODEL is not None:
 # all_targets() is what `rule all` requests. It is the one place 00_common has
 # to know downstream output names (acceptable, and matches MetaFlux).
 #
-# EMPTY-SKELETON SAFETY: asking Snakemake to build a file that no rule produces
-# makes even a dry run fail. So when the active mode's front-end rule directory is
-# MISSING, all_targets() returns an empty list and `snakemake -n` reports "Nothing
-# to be done" instead of erroring. That directory is the thing checked because the
-# front ends were written LAST in the migration, so their presence is a good proxy
-# for "the pipeline is fully wired". All four ship with v2.0.0, so the guard never
-# fires in a complete checkout — it survives for partial ones.
-
-def _rule_modules_present():
-    # True once rules/<MODE>/ contains at least one .smk file. glob on a missing
-    # directory returns [], so this is False for a checkout with no front ends.
-    return bool(glob.glob(os.path.join(WORKFLOW_DIR, "rules", MODE, "*.smk")))
+# The list is built as if the repository were complete, and it must never be
+# empty: a rule all that asks for nothing still runs, as a job of its own, and
+# the run would be reported as a success with nothing made. A copy without this
+# mode's front-end rule files therefore never gets here: the Snakefile stops at
+# start-up, in its step 2, when workflow/rules/<MODE>/ holds no rule file.
 
 
 def _frontend_targets_for(mode):
@@ -3447,8 +3440,6 @@ def all_targets():
     # This mode's front-end leaves plus the shared downstream deliverables. Called
     # once, when Snakemake reads `rule all` — i.e. after this whole file has run,
     # so SAMPLES, the mode flags and the module gates are all resolved by then.
-    if not _rule_modules_present():
-        return []
     return _frontend_targets_for(MODE) + _downstream_targets()
 
 def download_targets():

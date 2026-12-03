@@ -40,6 +40,8 @@ may then stay empty; with neither set, the run stops and names both keys.
 links.dbcan_link stays required with a local copy of dbCAN, and its message says
 why. A dbCAN or CheckV link that is not a .tar.gz, and a flye_input_mode that is
 not one of its three words, stop with a [BacFlux] message, not a Python error.
+A copy of the workflow whose rule folder for the mode is missing or empty stops
+before any job, instead of planning a run with nothing to make.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
@@ -1024,6 +1026,40 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 for fragment in fragments:
                     self.assertIn(fragment, output, output[-3000:])
                 self.assertNotIn("ValueError", output, output[-3000:])
+
+    # ── An incomplete copy of the repository ──
+
+    def test_a_copy_without_the_modes_rule_files_stops(self):
+        # A copy of workflow/ whose rules/illumina/ folder is missing, and then
+        # present but empty, as an incomplete copy or download of the repository
+        # can leave it. Without those rule files nothing could be made, so the run
+        # must stop before any job, with a [BacFlux] message that names the folder
+        # and says to get BacFlux again (workflow/Snakefile, step 2, says why it
+        # must never go on with nothing to make). The copy lives in this test's
+        # temporary directory, so the repository itself is never touched.
+        copy_root = os.path.join(self.tmp.name, "incomplete_copy")
+        shutil.copytree(os.path.join(REPO, "workflow"), os.path.join(copy_root, "workflow"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        mode_folder = os.path.join(copy_root, "workflow", "rules", "illumina")
+        shutil.rmtree(mode_folder)
+        path = os.path.join(self.tmp.name, "incomplete_copy.yaml")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(yaml.safe_dump(self.base_config, sort_keys=False))
+        for variant in ("folder missing", "folder empty"):
+            if variant == "folder empty":
+                os.makedirs(mode_folder)
+            with self.subTest(variant=variant):
+                result = subprocess.run(
+                    [SNAKEMAKE, "-n", "--cores", "1",
+                     "--snakefile", os.path.join(copy_root, "workflow", "Snakefile"),
+                     "--configfile", path],
+                    cwd=self.tmp.name, capture_output=True, text=True, timeout=600,
+                )
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 1, output[-3000:])
+                self.assertIn("[BacFlux] mode is illumina, but workflow/rules/illumina/ holds "
+                              "no rule file", output)
+                self.assertIn("clone or download BacFlux again", output)
 
 
 class ConfigBlockListTest(unittest.TestCase):

@@ -87,6 +87,10 @@ execution, model downloads or the contents of every database:
 | an Illumina R1 with no R2 beside it | `_require_r2_mates()` |
 | in hybrid mode, a sample that has reads of only one kind | the hybrid sample discovery (`_missing_long`, `_missing_short`) |
 
+One more start-up stop lives in `workflow/Snakefile`: a `workflow/rules/<mode>/`
+folder with no rule file (`*.smk`). The folder ships with BacFlux, so the copy of
+the repository is incomplete; the message says to clone or download BacFlux again.
+
 Each of these stops the run before any job starts, with exit status 1, so a
 wrapper script, a CI job or a cluster submission sees the failure as a failure.
 The message begins with `[BacFlux]`, except for a missing `mode`, which Python

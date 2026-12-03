@@ -111,13 +111,25 @@ Livio Antonielli, 2026
 include: "rules/shared/00_common.smk"
 
 # 2) The active mode's front-end rule modules (read QC, assembly, polishing).
-#    A sorted glob preserves numeric order (10_, 20_, …). During early migration
-#    the rules/<mode>/ directory may not exist yet — glob.glob then returns an
-#    empty list, nothing is included, and the workflow still parses.
-#    The other half of that safety is in 00_common.smk: _rule_modules_present()
-#    globs this same directory, and all_targets() returns nothing while it is
-#    empty (see rule all at the bottom).
-for _smk in sorted(glob.glob(os.path.join(workflow.basedir, "rules", MODE, "*.smk"))):
+#    A sorted glob preserves numeric order (10_, 20_, …).
+#    Every mode ships with its rule files in workflow/rules/<mode>/, so finding
+#    none there means that this copy of BacFlux is incomplete: the folder was
+#    lost, or left empty, when the repository was copied or unpacked. Without
+#    those files no rule prepares this mode's reads or builds its assembly, so the
+#    run could make nothing it promises. It stops here, before any job, with a
+#    [BacFlux] message that names the folder and says how to get a complete copy
+#    (the note above rule all, below, says why the run must never go on with
+#    nothing to make). The same kind of stop guards the mobilome module's rule
+#    file (_downstream_targets() in 00_common.smk, section 10).
+_mode_rule_files = sorted(glob.glob(os.path.join(workflow.basedir, "rules", MODE, "*.smk")))
+if not _mode_rule_files:
+    sys.exit(
+        f"[BacFlux] mode is {MODE}, but workflow/rules/{MODE}/ holds no rule file "
+        f"(*.smk). The folder ships with BacFlux, so this is an incomplete copy of "
+        f"the repository rather than a config mistake: clone or download BacFlux "
+        f"again, or restore the folder."
+    )
+for _smk in _mode_rule_files:
     include: _smk
 
 # 3) Shared modules (05_ont_adapters … 80_mobilome) in numeric order.
@@ -137,17 +149,19 @@ for _smk in sorted(glob.glob(os.path.join(workflow.basedir, "rules", "shared", "
 
 # 4) Report module last. 90_report.smk gathers every QC artefact the run produced
 #    into one MultiQC page, so it is included after everything that produces one.
-#    The exists() guard is the same skeleton safety as the globs above.
+#    The exists() guard is the same skeleton safety as the shared-module glob in
+#    step 3.
 _report_smk = os.path.join(workflow.basedir, "rules", "shared", "90_report.smk")
 if os.path.exists(_report_smk):
     include: _report_smk
 
 
 # Default target. all_targets() (from 00_common.smk) returns this mode's
-# front-end leaves plus the shared downstream deliverables — or an empty list
-# while the rule modules that would build them do not exist yet, so a dry run of
-# the bare skeleton reports "Nothing to be done" instead of failing on targets
-# no rule can produce.
+# front-end leaves plus the shared downstream deliverables. The list is never
+# empty, and must not be: Snakemake runs a rule all that asks for nothing as a
+# job of its own, so such a run would end "1 of 1 steps (100%) done" and be
+# reported as a success with nothing made. A copy of BacFlux without this
+# mode's rule files is stopped in step 2 above instead.
 rule all:
     input:
         all_targets()
