@@ -199,8 +199,11 @@ rule download_all:
 #     section 4): when the run ended, success, failure or stopped (Snakemake was told to
 #     stop), the failed jobs, their logs and Snakemake's log;
 #   * prints one line: "[BacFlux] RUN SUCCEEDED: ...", or "[BacFlux] ERROR run: ..." with the
-#     jobs that did not finish and their logs, and, after a stop, that the run was stopped.
-#     Snakemake writes its last few lines (the path of its log, the time taken) after it.
+#     jobs that did not finish and their logs, and, after a stop, that the run was stopped;
+#   * under that line, repeats the [BacFlux] lines of the logs those jobs' rules write (at
+#     most five per log and twenty in all): the message in which a BacFlux step says why it
+#     stopped, which would otherwise stay in its log.
+#     Snakemake writes its last few lines (the path of its log, the time taken) after these.
 # report_run_end() never breaks the end of a run: when the row cannot be written, the line
 # still comes, followed by a "[BacFlux] NOTE: ..." line, and Snakemake ends as it would have
 # without it (an error inside a handler would otherwise end even a run that worked with exit

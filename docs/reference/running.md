@@ -301,11 +301,12 @@ refused at parse time rather than allowed to fail on the first job.
 Snakemake rebuilds only what is missing or out of date, so an interrupted run is
 relaunched with the same command. Everything that finished cleanly is kept.
 
-When a run ends, BacFlux says how in one line, followed only by Snakemake's last few
-lines (the path of its log and the time the run took): `[BacFlux] RUN SUCCEEDED: …`,
-or `[BacFlux] ERROR run: …` with the jobs that did not finish and their logs, which
-are the place to start. After Ctrl-C, or a batch system's time limit, the line says
-that the run was stopped. The same facts are kept as one row per run in
+When a run ends, BacFlux says how in one line: `[BacFlux] RUN SUCCEEDED: …`, or
+`[BacFlux] ERROR run: …` with the jobs that did not finish and their logs, which are
+the place to start, and under it the `[BacFlux]` message each of those jobs wrote in
+its log. Only Snakemake's last few lines (the path of its log and the time the run
+took) come after. After Ctrl-C, or a batch system's time limit, the line says that the
+run was stopped. The outcome, the jobs and their logs are kept as one row per run in
 `logs/run_outcome.tsv` ([Output files](output.md#logsrun_outcometsv)), so the outcome
 of an earlier run can still be read once the console is gone.
 

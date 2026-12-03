@@ -20,7 +20,11 @@ The promises these tests pin down:
   * the table gets its header line once, then one row per call, with "-" in empty cells;
   * report_run_end() prints "[BacFlux] RUN SUCCEEDED: ..." or "[BacFlux] ERROR run: ..." and
     never raises: when the table cannot be written, the line still comes, without "outcome
-    written to", followed by a "[BacFlux] NOTE: ..." line; any other error gives one NOTE.
+    written to", followed by a "[BacFlux] NOTE: ..." line; any other error gives one NOTE;
+  * under the line, the [BacFlux] lines of the logs of the jobs that did not finish are
+    repeated, each led by its job: at most the last five of each log and twenty in all,
+    read only from the logs the rule itself writes, never from a cluster executor's log of
+    the job; the table keeps its five columns.
 
 The log excerpts below are copied from real Snakemake 9.27.1 logs, trimmed to the lines that
 matter, with long lines shortened and the folders replaced by short neutral ones (/data/...):
@@ -33,7 +37,8 @@ matter, with long lines shortened and the folders replaced by short neutral ones
     retry_ok, which allows a second attempt);
   * COPIED_LOG_FAILURE_LOG, STOPPED_BY_CTRL_C_LOG and STOPPED_AFTER_RUNNING_JOBS_LOG, from
     small test workflows run with --show-failed-logs, or stopped by a signal (see each).
-SECOND_ATTEMPT_FAILS and GROUP_FAILURE_LOG are made by hand in the same format (see each).
+SECOND_ATTEMPT_FAILS, GROUP_FAILURE_LOG and CLUSTER_FAILURE_LOG are made by hand in the same
+format (see each).
 Every file the tests write goes into pytest's temporary folder (tmp_path).
 
 Run: pytest workflow/scripts/run_outcome/test_run_outcome.py
@@ -285,6 +290,39 @@ GROUP_FAILURE_LOG = """\
             (command exited with non-zero exit code)
 """
 
+# A job that failed on a cluster. No cluster executor (the plugin that sends jobs to a batch
+# system) is installed where these tests were written, so this excerpt follows the format of
+# Snakemake 9.27.1's own log formatter for a made-up job. The block written when the job
+# started lists the rule's log only; the error block lists the rule's log, then the
+# executor's own log of the job, which is how Snakemake builds that item
+# (Job.get_log_error_info() in its jobs.py adds the executor's logs after the rule's). The
+# message line stands for the one an executor writes; its wording does not matter here.
+# RULE_LOG and CLUSTER_LOG are replaced by real paths in the tests.
+CLUSTER_FAILURE_LOG = """\
+Select jobs to execute...
+Execute 1 jobs...
+[Fri Nov 27 17:42:09 2026]
+rule filter_contigs:
+    input: /data/in/SAMPLE2.fasta
+    output: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    log: RULE_LOG
+    jobid: 1
+    reason: Missing output files: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    wildcards: sample=SAMPLE2
+    resources: tmpdir=/tmp
+[Fri Nov 27 17:43:30 2026]
+Error in rule filter_contigs:
+    message: the cluster job failed.
+    jobid: 1
+    input: /data/in/SAMPLE2.fasta
+    output: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    log: RULE_LOG, CLUSTER_LOG (check log file(s) for error details)
+    shell:
+        head -n 1 /data/in/SAMPLE2.fasta > /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+        (command exited with non-zero exit code)
+Exiting because a job execution failed. Look above for error messages
+"""
+
 # A Snakemake log of a failed run started with --quiet: no job blocks at all.
 QUIET_LOG = """\
 Building DAG of jobs...
@@ -440,6 +478,7 @@ def test_a_failed_job_is_found_with_its_wildcards_and_log():
         "rule": "filter_contigs",
         "wildcards": "sample=SAMPLE2",
         "logs": ["/data/out/logs/filter_contigs_SAMPLE2.log"],
+        "rule_logs": ["/data/out/logs/filter_contigs_SAMPLE2.log"],
     }]
 
 
@@ -455,8 +494,10 @@ def test_missing_output_and_failed_command_are_found_in_order():
     # Job 1 finished, and job 4 worked on its second attempt.
     failed = run_outcome.find_failed_jobs(lines_of(MISSING_AND_RETRY_LOG))
     assert failed == [
-        {"rule": "make", "wildcards": "s=B", "logs": ["logs/make_B.log"]},
-        {"rule": "missing", "wildcards": "", "logs": ["logs/missing.log"]},
+        {"rule": "make", "wildcards": "s=B", "logs": ["logs/make_B.log"],
+         "rule_logs": ["logs/make_B.log"]},
+        {"rule": "missing", "wildcards": "", "logs": ["logs/missing.log"],
+         "rule_logs": ["logs/missing.log"]},
     ]
 
 
@@ -481,6 +522,7 @@ def test_the_job_of_a_failed_group_job_keeps_its_wildcards():
         "rule": "completeness_and_contamination",
         "wildcards": "sample=SAMPLE1",
         "logs": ["/data/out/logs/completeness_and_contamination_SAMPLE1.log"],
+        "rule_logs": ["/data/out/logs/completeness_and_contamination_SAMPLE1.log"],
     }]
 
 
@@ -488,7 +530,8 @@ def test_a_job_log_copied_into_snakemakes_log_is_not_read():
     # The copied log's "Error in rule decoy:" block has the real job's id (1); read as
     # Snakemake's own, it would replace the real failed job with a rule that never ran.
     failed = run_outcome.find_failed_jobs(lines_of(COPIED_LOG_FAILURE_LOG))
-    assert failed == [{"rule": "make", "wildcards": "s=B", "logs": ["logs/make_B.log"]}]
+    assert failed == [{"rule": "make", "wildcards": "s=B", "logs": ["logs/make_B.log"],
+                       "rule_logs": ["logs/make_B.log"]}]
 
 
 def test_only_the_copied_log_is_left_out():
@@ -670,3 +713,163 @@ def test_an_unexpected_error_gives_a_note_and_no_error(capsys):
     run_outcome.report_run_end("success", 12345, "/nonexistent/logs/run_outcome.tsv")
     printed = capsys.readouterr().err
     assert printed.startswith("[BacFlux] NOTE: the run succeeded, but BacFlux could not report its outcome")
+
+
+# ── the [BacFlux] lines of a failed job's log, repeated under the outcome line ──
+
+def _failure_log_pointing_at(tmp_path, job_log_text):
+    # BACFLUX_FAILURE_LOG with the failed job's log moved into tmp_path and filled with
+    # job_log_text. The path is replaced everywhere, in the start block and in the error
+    # block. Returns (Snakemake's own log, the job's log), both as paths in tmp_path.
+    job_log = tmp_path / "filter_contigs_SAMPLE2.log"
+    job_log.write_text(job_log_text, encoding="utf-8")
+    own_log = tmp_path / "2026-11-27T174201.062635.snakemake.log"
+    own_log.write_text(
+        BACFLUX_FAILURE_LOG.replace("/data/out/logs/filter_contigs_SAMPLE2.log", str(job_log)),
+        encoding="utf-8",
+    )
+    return own_log, job_log
+
+
+def _cluster_failure_log(tmp_path):
+    # CLUSTER_FAILURE_LOG with its two job logs made in tmp_path: the rule's own log, which
+    # holds the job's reason, and the executor's log of the job, which holds what the
+    # Snakemake process on the node printed when it read the workflow again: start-up
+    # [BacFlux] lines, one of them about another sample. Returns (Snakemake's own log, the
+    # rule's log, the executor's log).
+    rule_log = tmp_path / "filter_contigs_SAMPLE2.log"
+    rule_log.write_text(
+        "[BacFlux] filter_contigs SAMPLE2: cannot read an input file: Permission denied\n",
+        encoding="utf-8",
+    )
+    cluster_log = tmp_path / "slurm_logs" / "rule_filter_contigs" / "SAMPLE2" / "123.log"
+    cluster_log.parent.mkdir(parents=True)
+    cluster_log.write_text(
+        "[BacFlux] NOTE a start-up note of the workflow, read again on the node\n"
+        "[BacFlux] WARNING sample SAMPLE1: a start-up warning about another sample\n"
+        "Building DAG of jobs...\n",
+        encoding="utf-8",
+    )
+    own_log = tmp_path / "2026-11-27T174209.000000.snakemake.log"
+    own_log.write_text(
+        CLUSTER_FAILURE_LOG.replace("RULE_LOG", str(rule_log)).replace("CLUSTER_LOG", str(cluster_log)),
+        encoding="utf-8",
+    )
+    return own_log, rule_log, cluster_log
+
+
+def test_a_failed_jobs_bacflux_lines_follow_the_outcome_line(tmp_path, capsys):
+    own_log, job_log = _failure_log_pointing_at(
+        tmp_path,
+        "tool output that is not a BacFlux message\n"
+        "[BacFlux] filter_contigs SAMPLE2: cannot read an input file: Permission denied\n",
+    )
+    run_outcome.report_run_end("failure", [str(own_log)], str(tmp_path / "logs" / "run_outcome.tsv"))
+    printed = capsys.readouterr().err.splitlines()
+    assert printed[0].startswith("[BacFlux] ERROR run: 1 job(s) failed")
+    assert printed[1:] == [
+        "  filter_contigs (sample=SAMPLE2): [BacFlux] filter_contigs SAMPLE2: "
+        "cannot read an input file: Permission denied"
+    ]
+
+
+def test_only_the_last_bacflux_lines_of_a_long_log_are_repeated(tmp_path, capsys):
+    many = "".join(f"[BacFlux] NOTE line {number}\n" for number in range(1, 9))
+    own_log, job_log = _failure_log_pointing_at(tmp_path, many)
+    run_outcome.report_run_end("failure", [str(own_log)], str(tmp_path / "logs" / "run_outcome.tsv"))
+    printed = capsys.readouterr().err.splitlines()
+    # The outcome line, then the last five of the eight: lines 4 to 8, in their order.
+    assert len(printed) == 1 + run_outcome.JOB_LOG_LINES_SHOWN
+    assert printed[1].endswith("[BacFlux] NOTE line 4")
+    assert printed[-1].endswith("[BacFlux] NOTE line 8")
+
+
+def test_a_missing_job_log_adds_no_line_and_no_error(tmp_path, capsys):
+    # BACFLUX_FAILURE_LOG names /data/out/logs/..., which does not exist here.
+    own_log = tmp_path / "2026-11-27T174201.062635.snakemake.log"
+    own_log.write_text(BACFLUX_FAILURE_LOG, encoding="utf-8")
+    run_outcome.report_run_end("failure", [str(own_log)], str(tmp_path / "logs" / "run_outcome.tsv"))
+    printed = capsys.readouterr().err.splitlines()
+    assert len(printed) == 1
+    assert printed[0].startswith("[BacFlux] ERROR run: 1 job(s) failed")
+
+
+def test_the_table_keeps_its_five_columns_after_a_failure_with_bacflux_lines(tmp_path, capsys):
+    own_log, job_log = _failure_log_pointing_at(tmp_path, "[BacFlux] a reason\n")
+    table_path = str(tmp_path / "logs" / "run_outcome.tsv")
+    run_outcome.report_run_end("failure", [str(own_log)], table_path)
+    rows = read_table(table_path)
+    assert rows[0] == run_outcome.TABLE_COLUMNS
+    assert len(rows[1]) == 5
+
+
+def test_the_lines_under_the_outcome_line_stop_at_the_limit(tmp_path):
+    # A whole batch failing for the same reason (--keep-going): 30 jobs, one line each.
+    failed_jobs = []
+    for number in range(1, 31):
+        job_log = tmp_path / f"filter_contigs_SAMPLE{number}.log"
+        job_log.write_text(f"[BacFlux] filter_contigs SAMPLE{number}: a reason\n", encoding="utf-8")
+        failed_jobs.append({"rule": "filter_contigs", "wildcards": f"sample=SAMPLE{number}",
+                            "logs": [str(job_log)], "rule_logs": [str(job_log)]})
+    details = run_outcome.failed_job_details(failed_jobs)
+    assert len(details) == run_outcome.DETAIL_LINES_SHOWN + 1
+    assert details[0] == "  filter_contigs (sample=SAMPLE1): [BacFlux] filter_contigs SAMPLE1: a reason"
+    assert details[-1] == "  ... and 10 more [BacFlux] line(s), in the logs named above."
+
+
+def test_the_rule_logs_are_the_ones_the_start_block_names(tmp_path):
+    # The error block names the rule's log and the executor's; the start block only the
+    # rule's. "logs" keeps both, for the line and the table; "rule_logs" only the rule's.
+    own_log, rule_log, cluster_log = _cluster_failure_log(tmp_path)
+    failed = run_outcome.find_failed_jobs(run_outcome.read_log_lines(str(own_log)))
+    assert failed == [{
+        "rule": "filter_contigs",
+        "wildcards": "sample=SAMPLE2",
+        "logs": [str(rule_log), str(cluster_log)],
+        "rule_logs": [str(rule_log)],
+    }]
+
+
+def test_an_executors_log_of_the_job_is_never_read_for_the_lines(tmp_path, capsys):
+    # The executor's log holds [BacFlux] lines too, but they come from the workflow read
+    # again on the node, not from the job: none of them may appear under the outcome line.
+    # The line and the table still name both logs, as they did before.
+    own_log, rule_log, cluster_log = _cluster_failure_log(tmp_path)
+    table_path = str(tmp_path / "logs" / "run_outcome.tsv")
+    run_outcome.report_run_end("failure", [str(own_log)], table_path)
+    printed = capsys.readouterr().err.splitlines()
+    assert printed[0].startswith("[BacFlux] ERROR run: 1 job(s) failed")
+    assert f"Their logs: {rule_log}, {cluster_log}." in printed[0]
+    assert printed[1:] == [
+        "  filter_contigs (sample=SAMPLE2): [BacFlux] filter_contigs SAMPLE2: "
+        "cannot read an input file: Permission denied"
+    ]
+    assert read_table(table_path)[1][3] == f"{rule_log};{cluster_log}"
+
+
+def test_the_jobs_a_stop_cut_short_get_their_lines_too(tmp_path, capsys):
+    # A job that failed before a stop wrote why in its log; the stopped line names it as a
+    # job that did not finish, and its [BacFlux] line follows, as after a failure.
+    slow_s1 = tmp_path / "slow_S1.log"
+    slow_s1.write_text("start\n[BacFlux] slow S1: a reason written before the stop\n", encoding="utf-8")
+    own_log = tmp_path / "2026-11-27T182125.068670.snakemake.log"
+    own_log.write_text(STOPPED_BY_CTRL_C_LOG.replace("logs/slow_S1.log", str(slow_s1)), encoding="utf-8")
+    run_outcome.report_run_end("failure", [str(own_log)], str(tmp_path / "logs" / "run_outcome.tsv"))
+    printed = capsys.readouterr().err.splitlines()
+    assert printed[0].startswith("[BacFlux] ERROR run: the run was stopped")
+    # slow_S2.log does not exist here, so only S1's line follows.
+    assert printed[1:] == ["  slow (s=S1): [BacFlux] slow S1: a reason written before the stop"]
+
+
+def test_with_a_table_that_cannot_be_written_the_note_comes_before_the_lines(tmp_path, capsys):
+    # The NOTE speaks of "the line above", so it stays right under the outcome line, and the
+    # job's lines come after it.
+    own_log, job_log = _failure_log_pointing_at(tmp_path, "[BacFlux] a reason\n")
+    blocker = tmp_path / "logs"
+    blocker.write_text("not a folder", encoding="utf-8")
+    run_outcome.report_run_end("failure", [str(own_log)], str(blocker / "run_outcome.tsv"))
+    printed = capsys.readouterr().err.splitlines()
+    assert len(printed) == 3
+    assert printed[0].startswith("[BacFlux] ERROR run: 1 job(s) failed")
+    assert printed[1].startswith("[BacFlux] NOTE: BacFlux could not add this outcome to")
+    assert printed[2] == "  filter_contigs (sample=SAMPLE2): [BacFlux] a reason"

@@ -525,13 +525,28 @@ run again; Snakemake does not run a finished step again just to measure it.
 
 How each run ended: one row per start of Snakemake that ran jobs, the latest last.
 When a run ends, BacFlux adds the row and prints one line about it near the end of the
-console output, followed only by Snakemake's last few lines (the path of its log, the
-time the run took and, after a failure, `WorkflowError: …`):
+console output. After a failure or a stop, the `[BacFlux]` lines of the logs of the jobs
+that did not finish follow it (see below); only Snakemake's last few lines (the path of
+its log, the time the run took and, after a failure, `WorkflowError: …`) come after:
 
 ```text
 [BacFlux] RUN SUCCEEDED: every requested file is complete (outcome written to /data/out/logs/run_outcome.tsv).
 [BacFlux] ERROR run: 1 job(s) failed, so the run is incomplete: annotation (sample=S1). Their logs: /data/out/logs/annotation_S1.log. Fix the cause and start the same command again; the jobs that finished are not repeated (outcome written to /data/out/logs/run_outcome.tsv).
 ```
+
+Under the line, BacFlux repeats the lines of each such job's log that begin with
+`[BacFlux]`, indented and led by the job. They are the message in which a BacFlux step
+says why it stopped, which is otherwise only in the log. For example:
+
+```text
+  find_ont_adapter (sample=SAMPLE1): [BacFlux] scan SAMPLE1: cannot read an input file: Compressed file ended before the end-of-stream marker was reached
+```
+
+At most the last five such lines of each log are shown, and twenty in all; then one
+line says how many more the logs hold. Only the logs the rule itself writes are read. On
+a cluster, the line also names the executor's own log of the job, which holds what the
+workflow printed when it was read again on the node; that log is not read for these
+lines. A job that ended without such a line adds none. The table does not change.
 
 | Column | What it holds |
 |---|---|

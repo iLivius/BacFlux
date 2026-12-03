@@ -10,6 +10,9 @@ jobs:
   * one line near the end of the console output that says whether the run succeeded and,
     if not, which jobs did not finish and where their logs are, and whether the run was
     stopped (Ctrl-C, or a kill signal such as a batch system's time limit);
+  * under that line, after a failure or a stop, the [BacFlux] lines of the logs of the jobs
+    that did not finish (failed_job_details()): the message in which a BacFlux script or
+    rule says why it stopped, which would otherwise stay in the job's log;
   * one row in <output_dir>/logs/run_outcome.tsv with the same facts, so that the outcome
     of the latest run, and of the runs before it, can be read later without the console.
 
@@ -83,6 +86,12 @@ NOTHING = "-"
 #         resources: ...
 # The job id is unique within one start of Snakemake. A rule that runs once per run (a
 # download, for example) has no wildcards line.
+# The log item of this block lists only the log files the rule itself writes, its log:
+# entry: Snakemake 9.14.6 and 9.27.1 build it from that entry alone (Job.log_info() in
+# their jobs.py). That is how failed_job_details() tells them from an executor's log of the
+# job, which only the error block below adds. (A rule with a message: entry gets a start
+# block of another shape, "Job <id>: <message>", without these items; no BacFlux rule has
+# one.)
 # The header may stand after four spaces: Snakemake indents the blocks of the jobs of a
 # group job (several jobs sent to a cluster as one) by four spaces. A deeper line that looks
 # the same is not a header: the summary Snakemake writes when a group job fails lists its
@@ -101,8 +110,10 @@ JOB_START = re.compile(r"^(?: {4})?(?:local)?(?:rule|checkpoint) (\S+):$")
 #         shell:
 #             <the job's command, over many lines>
 #             (command exited with non-zero exit code)
-# On a cluster, the log item can also name the cluster's own log of the job. As for the
-# start block, the header may stand after four spaces (a job of a group job).
+# On a cluster, the log item can also name the cluster's own log of the job: Snakemake
+# 9.14.6 and 9.27.1 list the rule's own logs first, then any log the executor (the plugin
+# that sends jobs to the cluster) hands it (Job.get_log_error_info() in their jobs.py). As
+# for the start block, the header may stand after four spaces (a job of a group job).
 JOB_ERROR = re.compile(r"^(?: {4})?Error in rule (\S+):$")
 
 # The indented items of either block that are needed here: the job id, the log or logs, the
@@ -147,6 +158,23 @@ STOP_LINES = (
     "Terminating processes on user request",
     "Will exit after finishing currently running jobs",
 )
+
+# ── The [BacFlux] lines repeated under the outcome line ──
+#
+# Every message that BacFlux's own scripts and rules write for a person to read begins with
+# "[BacFlux]". When a BacFlux step stops on purpose, the message that says why goes into its
+# job's log. Some rules copy their [BacFlux] lines to the console with a grep after the
+# script, but Snakemake runs every shell command in strict mode (set -e), so a script that
+# fails ends the job before that grep runs: after a failure the message is only in the log.
+# So report_run_end() repeats those lines under the outcome line (failed_job_details()):
+#   * at most JOB_LOG_LINES_SHOWN lines of each log, the LAST ones, because a script writes
+#     the line that says why it stopped last;
+#   * at most DETAIL_LINES_SHOWN lines in all. With --keep-going a whole batch of samples
+#     can fail for the same reason; the outcome line already names every failed job and its
+#     log, so after this many lines one closing line says how many more there are.
+BACFLUX_PREFIX = "[BacFlux]"
+JOB_LOG_LINES_SHOWN = 5
+DETAIL_LINES_SHOWN = 20
 
 
 def lines_outside_copied_logs(log_lines):
@@ -197,7 +225,12 @@ def find_failed_jobs(log_lines):
         rule       the rule's name
         wildcards  the job's wildcards as Snakemake writes them ("sample=S1"), or "" for a
                    job without wildcards (or when the log does not say)
-        logs       a list of the job's log files; empty when its rule has none
+        logs       a list of the job's log files, as its error block names them; empty
+                   when its rule has none. On a cluster it can also hold the executor's own
+                   log of the job, after the rule's logs (see JOB_ERROR).
+        rule_logs  only the log files the rule itself writes, as the block Snakemake wrote
+                   when the job started names them (see JOB_START); never an executor's
+                   log. Empty when that block is missing or names no log.
     A job that failed and was then started again counts only if it failed again. When
     Snakemake was started with --quiet, its log holds none of these blocks, and the list
     is empty. The job logs Snakemake copied into its log (--show-failed-logs) are not read.
@@ -270,6 +303,8 @@ def find_failed_jobs(log_lines):
     # Each failure, completed from the start block of the same job: the wildcards always come
     # from there, and the rule and the logs when the failure did not name them (a missing
     # output names no log; a MissingOutputException line cut off from the log, no rule).
+    # The rule's own logs (rule_logs) always come from the start block, which lists no
+    # executor's log (see JOB_START); failed_job_details() reads only those.
     failed_jobs = []
     for jobid, failure in failed.items():
         start = started.get(jobid, {})
@@ -279,7 +314,12 @@ def find_failed_jobs(log_lines):
         logs = failure["logs"]
         if not logs:
             logs = start.get("logs", [])
-        failed_jobs.append({"rule": rule, "wildcards": start.get("wildcards", ""), "logs": logs})
+        failed_jobs.append({
+            "rule": rule,
+            "wildcards": start.get("wildcards", ""),
+            "logs": logs,
+            "rule_logs": start.get("logs", []),
+        })
     return failed_jobs
 
 
@@ -314,7 +354,8 @@ def split_log_paths(text):
 def describe_job(job):
     """A failed job as one text: "rule (wildcards)", or the rule alone for a job without
     wildcards. For example "annotation (sample=S1)" or "cazyme_db_download".
-    Called by append_outcome_row() (the table) and outcome_message() (the line)."""
+    Called by append_outcome_row() (the table), outcome_message() (the line) and
+    failed_job_details() (the lines under it)."""
     if job["wildcards"]:
         return f"{job['rule']} ({job['wildcards']})"
     return job["rule"]
@@ -344,6 +385,67 @@ def read_log_lines(path):
     Called by report_run_end(), for Snakemake's own log."""
     with open(path, encoding="utf-8", errors="replace") as handle:
         return handle.readlines()
+
+
+def bacflux_lines_of_log(path, limit=JOB_LOG_LINES_SHOWN):
+    """The last lines of one job's log that begin with [BacFlux] (BACFLUX_PREFIX).
+
+    path:   one log file that the rule of a failed job writes (one of its "rule_logs" in
+            find_failed_jobs())
+    limit:  how many lines to give back at most (JOB_LOG_LINES_SHOWN); the last ones are
+            kept, because a script writes the line that says why it stopped last
+    Returns those lines in their order, without the spaces and the line end around them.
+    Returns an empty list when the log holds none, or is missing or cannot be read: a job
+    can fail before it writes its log, and the outcome line names the log anyway.
+    The log is read one line at a time, so a large tool log is never held in memory as a
+    whole. A byte that is not valid text becomes a placeholder character instead of
+    stopping the reading, as in read_log_lines().
+    Called by failed_job_details().
+    """
+    found = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for raw_line in handle:
+                line = raw_line.strip()
+                if not line.startswith(BACFLUX_PREFIX):
+                    continue
+                found.append(line)
+                # Keep only the last `limit` lines found so far: drop the oldest one.
+                if len(found) > limit:
+                    found.pop(0)
+    except OSError:
+        return []
+    return found
+
+
+def failed_job_details(failed_jobs, limit=DETAIL_LINES_SHOWN):
+    """The lines printed under the outcome line: the [BacFlux] lines of the logs of the jobs
+    that did not finish (bacflux_lines_of_log()), indented and led by the job, so that they
+    read as details of the line above. For example:
+        "  find_ont_adapter (sample=S1): [BacFlux] scan S1: cannot read an input file: ..."
+
+    failed_jobs: the jobs find_failed_jobs() found. Only their "rule_logs" are read, the logs
+                 the rule itself writes, and never an executor's log of the job. On a
+                 cluster, the executor's log holds what the Snakemake process on the node
+                 printed, and that process reads the workflow again, so the log also holds
+                 its start-up [BacFlux] NOTE and WARNING lines (the ONT adapter notes, or a
+                 Medaka model warning for another sample). Shown here, they would read as
+                 the job's reason.
+    limit:       how many of these lines to give at most (DETAIL_LINES_SHOWN); when there
+                 are more, one closing line says how many more the logs hold
+    Returns the lines in the order of the jobs; an empty list when no log holds one.
+    Called by report_run_end().
+    """
+    details = []
+    for job in failed_jobs:
+        for log_path in job["rule_logs"]:
+            for line in bacflux_lines_of_log(log_path):
+                details.append(f"  {describe_job(job)}: {line}")
+    if len(details) <= limit:
+        return details
+    not_shown = len(details) - limit
+    closing_line = f"  ... and {not_shown} more [BacFlux] line(s), in the logs named above."
+    return details[:limit] + [closing_line]
 
 
 def _one_line(text):
@@ -467,9 +569,12 @@ def report_run_end(outcome, log_paths, table_path):
     After a failure, the failed jobs, and whether Snakemake was told to stop, are read from
     Snakemake's own log; a failure in which Snakemake was told to stop goes into the table
     as "stopped". Then one row is added to the table and one line is printed to
-    standard error, where Snakemake writes its own lines during a run. Snakemake runs its
-    handlers before its last few lines (the path of its log, the time the run took and,
-    after a failure, "WorkflowError: ..."), so those come after this line.
+    standard error, where Snakemake writes its own lines during a run. Under it come the
+    [BacFlux] lines of the logs of the jobs that did not finish (failed_job_details()), if
+    their logs hold any; when the table could not be written, they come after the NOTE
+    described below, which speaks of "the line above". Snakemake runs its handlers before
+    its last few lines (the path of its log, the time the run took and, after a failure,
+    "WorkflowError: ..."), so those come after all of these.
 
     It never raises an error. An error inside a handler would make Snakemake report it and
     end with exit status 1, even after a run in which every job worked. So:
@@ -517,6 +622,13 @@ def report_run_end(outcome, log_paths, table_path):
                 f"this folder can be written before the next run.",
                 file=sys.stderr,
             )
+
+        # Then the [BacFlux] lines of the logs of the jobs that did not finish, each led by
+        # its job (failed_job_details()). After a success the list of jobs is empty, so
+        # nothing is printed. The table is not changed: it keeps the five columns of
+        # TABLE_COLUMNS.
+        for detail in failed_job_details(failed_jobs):
+            print(detail, file=sys.stderr)
     except Exception as error:
         if outcome == "success":
             ended = "succeeded"
