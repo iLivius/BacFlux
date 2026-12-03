@@ -32,9 +32,10 @@ they plan their jobs; and their database settings stop a run only when the layer
 is on.
 
 The other optional database settings follow the same rule: a local copy or a
-download link stops only a run that reads it. directories.card_db is read only in
-the modes with short reads, directories.vs2_db only with the VirSorter2 phage
-caller, and directories.genomad_db and links.genomad_link only with geNomad. A
+download link stops only a run that reads it, and a local copy is announced
+("Using the local ... database") only in such a run. directories.card_db is read
+only in the modes with short reads, directories.vs2_db only with the VirSorter2
+phage caller, and directories.genomad_db and links.genomad_link only with geNomad. A
 local copy of CARD in directories.card_db replaces links.card_link, so the link
 may then stay empty; with neither set, the run stops and names both keys.
 links.dbcan_link stays required with a local copy of dbCAN, and its message says
@@ -1175,14 +1176,33 @@ class TestConfigYamlBooleans(unittest.TestCase):
     def test_card_db_is_checked_only_in_the_modes_with_short_reads(self):
         # CARD is read only by the read-mapping AMR leg, which exists only in the
         # two modes with short reads. There a wrong card_db stops the run; in
-        # nanopore it is never read, so the run is planned.
+        # nanopore and contigs mode it is never read, so the run is planned.
         missing = os.path.join(self.tmp.name, "no_such_card_db")
         for mode in ("illumina", "hybrid"):
             with self.subTest(mode=mode):
                 self.assert_stops({"mode": mode, "directories.card_db": missing}, None,
                                   "[BacFlux] directories.card_db points at")
-        status, output = self.dry_run({"mode": "nanopore", "directories.card_db": missing})
+        contigs_folder = self.stub_samples("card_db_contigs", "SAMPLE1", (".fasta",))
+        for changes in ({"mode": "nanopore", "directories.card_db": missing},
+                        {"mode": "contigs", "input.contigs_dir": contigs_folder,
+                         "directories.card_db": missing}):
+            with self.subTest(changes=changes):
+                status, output = self.dry_run(changes)
+                self.assertEqual(status, 0, output[-3000:])
+
+    def test_a_local_card_copy_is_announced_only_in_a_run_that_reads_it(self):
+        # A valid copy of CARD (a stub holding aro_index.tsv, the file the check
+        # looks for) is announced with "Using the local CARD database ..." in
+        # illumina, which reads it, and not in nanopore, which does not.
+        card = os.path.join(self.tmp.name, "card_stub_announced")
+        os.makedirs(card, exist_ok=True)
+        open(os.path.join(card, "aro_index.tsv"), "w").close()
+        status, output = self.dry_run({"mode": "illumina", "directories.card_db": card})
         self.assertEqual(status, 0, output[-3000:])
+        self.assertIn("Using the local CARD database", output)
+        status, output = self.dry_run({"mode": "nanopore", "directories.card_db": card})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertNotIn("Using the local CARD database", output)
 
     def test_phage_databases_are_checked_only_for_the_caller_in_use(self):
         # VirSorter2's database is read only with phage.caller: virsorter2, and
@@ -1202,6 +1222,21 @@ class TestConfigYamlBooleans(unittest.TestCase):
             with self.subTest(changes=changes):
                 status, output = self.dry_run(changes)
                 self.assertEqual(status, 0, output[-3000:])
+
+    def test_a_local_virsorter2_copy_is_announced_only_with_virsorter2(self):
+        # A valid copy of the VirSorter2 database (a stub holding Done_all_setup,
+        # the file the check looks for) is announced with "Using the local
+        # VirSorter2 database ..." when VirSorter2 is the phage caller, and not
+        # when geNomad is.
+        vs2 = os.path.join(self.tmp.name, "vs2_stub_announced")
+        os.makedirs(vs2, exist_ok=True)
+        open(os.path.join(vs2, "Done_all_setup"), "w").close()
+        status, output = self.dry_run({"phage.caller": "virsorter2", "directories.vs2_db": vs2})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn("Using the local VirSorter2 database", output)
+        status, output = self.dry_run({"phage.caller": "genomad", "directories.vs2_db": vs2})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertNotIn("Using the local VirSorter2 database", output)
 
     def test_a_local_card_copy_needs_no_card_link(self):
         # With directories.card_db set, rule download_amr_db_local links the copy
@@ -1245,14 +1280,24 @@ class TestConfigYamlBooleans(unittest.TestCase):
         # that is not one of the three, stop the run with a [BacFlux] message that
         # names the key and the value, not with a bare Python error, so that every
         # stop in the table "What is checked before anything starts"
-        # (docs/reference/configuration.md) begins with [BacFlux].
+        # (docs/reference/configuration.md) begins with [BacFlux]. A dbCAN link
+        # copied from Zenodo's download button, ending in ?download=1, gets the
+        # advice to remove that ending. The Flye mode is checked in both modes
+        # that run Flye, each under its own block of parameters.
         cases = (
             ({"links.dbcan_link": "https://example.org/dbcan_db_v5.1.2.zip"},
              "[BacFlux] Invalid links.dbcan_link", "got 'dbcan_db_v5.1.2.zip'"),
+            ({"links.dbcan_link": "https://zenodo.org/records/18622157/files/"
+                                  "dbcan_db_v5.1.2.tar.gz?download=1"},
+             "[BacFlux] Invalid links.dbcan_link", "got 'dbcan_db_v5.1.2.tar.gz?download=1'",
+             "remove ?download=1"),
             ({"links.checkv_link": "https://example.org/checkv-db-v1.5.zip"},
              "[BacFlux] Invalid links.checkv_link", "got 'checkv-db-v1.5.zip'"),
             ({"mode": "nanopore", "parameters.nanopore.flye_input_mode": "nano-corr"},
              "[BacFlux] parameters.nanopore.flye_input_mode is 'nano-corr'",
+             "auto, nano-raw, nano-hq"),
+            ({"mode": "hybrid", "parameters.hybrid.flye_input_mode": "nano-corr"},
+             "[BacFlux] parameters.hybrid.flye_input_mode is 'nano-corr'",
              "auto, nano-raw, nano-hq"),
         )
         for changes, *fragments in cases:

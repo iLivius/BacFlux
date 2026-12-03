@@ -2760,7 +2760,10 @@ if not (DECONTAMINATION["include_genera"]
 
 
 # ───────────── 7. Reference-database download links ────────────
-# CheckV and dbCAN run in every mode, so their links are checked in every run.
+# CheckV and dbCAN run in every mode, so their links are read in every run:
+# dbcan_link is checked in every run, checkv_link only when directories.checkv_db
+# is empty, because a local copy of CheckV replaces the link (the CheckV block
+# below says so with a NOTE when both are set).
 # The others are checked only in a run that uses them, for the reason given above
 # VS2DB in section 2: the geNomad link when geNomad is the phage caller; card_link,
 # together with the local copy directories.card_db, and phix_link when the mode
@@ -2922,19 +2925,26 @@ DBCAN_LINK = str(_links.get("dbcan_link") or "").strip()
 if not DBCAN_LINK:
     sys.exit(
         "[BacFlux] links.dbcan_link is missing or empty, but every run needs it. "
-        "BacFlux downloads dbCAN from it, and when directories.dbcan_db names a copy "
-        "of your own, the database folder is still named after the link's archive, "
-        "as the run's record of which dbCAN release it used. Copy the link from "
-        "config/config.yaml, or, with a copy of your own, give the link of the "
-        "release it holds."
+        "BacFlux downloads dbCAN from it, and names the database folder it makes in "
+        "the output folder (04.annotation/dbcan/<archive name>) after the link's "
+        "archive. With a copy of your own in directories.dbcan_db nothing is "
+        "downloaded, but that folder, made of links to your copy, is still named "
+        "after the archive, as the run's record of which dbCAN release it used. "
+        "Copy the link from config/config.yaml, or, with a copy of your own, give "
+        "the link of the release it holds."
     )
+# This check reads the whole link, the part after a "?" included. A link copied
+# from Zenodo's download button ends in ?download=1 and stops here, so the
+# message says to remove anything after .tar.gz; the address without it fetches
+# the same file.
 if not DBCAN_LINK.endswith(".tar.gz"):
     sys.exit(
-        f"[BacFlux] Invalid links.dbcan_link: expected a .tar.gz archive, got "
-        f"'{os.path.basename(DBCAN_LINK)}'. BacFlux names the database folder after "
-        f"the archive and, when it downloads, reads the checksum from the same "
-        f"address ending in .sha256, so give the dbCAN database archive itself "
-        f"(dbcan_db_v*.tar.gz, as in config/config.yaml)."
+        f"[BacFlux] Invalid links.dbcan_link: expected a link that ends in .tar.gz, "
+        f"got '{os.path.basename(DBCAN_LINK)}'. BacFlux names the database folder "
+        f"after the archive and, when it downloads, reads the checksum from the same "
+        f"address ending in .sha256, so give the address of the dbCAN database "
+        f"archive itself (dbcan_db_v*.tar.gz, as in config/config.yaml), with "
+        f"nothing after .tar.gz (remove ?download=1, for example)."
     )
 DBCAN_SHA_URL = DBCAN_LINK.replace(".tar.gz", ".sha256")
 
@@ -3464,8 +3474,10 @@ if HAS_LONG_READS and USE_MEDAKA and MEDAKA_MODEL is not None:
 # The list is built as if the repository were complete, and it must never be
 # empty: a rule all that asks for nothing still runs, as a job of its own, and
 # the run would be reported as a success with nothing made. A copy without this
-# mode's front-end rule files therefore never gets here: the Snakefile stops at
-# start-up, in its step 2, when workflow/rules/<MODE>/ holds no rule file.
+# mode's front-end rule files therefore never reaches rule all, so all_targets()
+# is never called: the Snakefile includes this file in its step 1 (this section
+# runs too, and only defines the functions below), then stops in its step 2,
+# when workflow/rules/<MODE>/ holds no rule file.
 
 
 def _frontend_targets_for(mode):

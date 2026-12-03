@@ -24,7 +24,8 @@
 # Python's standard tools used below: glob lists the rule files of a folder;
 # importlib.util loads the helper that records how a run ended (at the end of
 # this file); os builds paths and sets an environment variable; sys gives access
-# to standard output, where the banner goes.
+# to standard output, where the banner goes, and stops the run with a [BacFlux]
+# message (sys.exit, in step 2).
 import glob
 import importlib.util
 import os
@@ -149,8 +150,10 @@ for _smk in sorted(glob.glob(os.path.join(workflow.basedir, "rules", "shared", "
 
 # 4) Report module last. 90_report.smk gathers every QC artefact the run produced
 #    into one MultiQC page, so it is included after everything that produces one.
-#    The exists() guard is the same skeleton safety as the shared-module glob in
-#    step 3.
+#    The exists() guard skips the include when the file is missing; rule all then
+#    stops the run with a missing-input error that names the report files
+#    (09.report/multiqc_report.html and the AMR workbooks in 10.workbooks),
+#    because all_targets() asks for them in every run.
 _report_smk = os.path.join(workflow.basedir, "rules", "shared", "90_report.smk")
 if os.path.exists(_report_smk):
     include: _report_smk

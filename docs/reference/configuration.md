@@ -159,16 +159,16 @@ the file lists the keys:
 | `directories.gtdbtk_db` | its `metadata/metadata.txt` names GTDB release `r232`, the release the installed GTDB-Tk 2.7.2 is made for; an empty file is not read | Prints a `[BacFlux] WARNING` naming the release it found, or saying why it cannot be read; the run goes on |
 | `directories.blast_db` | holds the BLAST database that `parameters.nt_version` names, directly and not in a subfolder: `<nt_version>.nal`, the volume list of a database split into volumes such as `core_nt`, or `<nt_version>.nin`, the index of a database in one volume. The file is only looked for, so an empty `core_nt.nal`, as in the dry-run stubs, passes | Stops naming both files and the folder |
 | `directories.checkv_db` | holds exactly one `*/genome_db/checkv_reps.faa` | Stops, and says to give the parent directory |
+| `directories.vs2_db` | made only when `phage.caller` is `virsorter2`: a directory, holding a file only that database has | Stops naming the missing probe file |
 | `directories.antismash_db`, `dbcan_db` | a directory, holding a file only that database has | Stops naming the missing probe file |
 | `directories.card_db` | the same check, made only in `illumina` and `hybrid` | Stops naming the missing probe file |
-| `directories.vs2_db` | the same check, made only when `phage.caller` is `virsorter2` | Stops naming the missing probe file |
 | `directories.baktfold_db` | the same check, made only when `baktfold.run` or `traits.run` is true | Stops naming the missing probe file |
 | `directories.ecofolddb_db` | the same check, made only when `traits.run` is true; and every EcoFoldDB entry the trait gene dictionary, `trait_genes_v1.tsv`, uses is listed in its `EcoFoldDB_descriptions.txt` | Stops naming the missing probe file, or the missing entries, and recommends the Zenodo copy |
 | `directories.genomad_db` | made only when `phage.caller` is `genomad`: the same check; every file readable by you; metadata table has the current column set | Stops naming the missing probe file, listing unreadable files, or explaining the schema mismatch |
 | `links.dbcan_link` | set (also with `directories.dbcan_db` set), and a `.tar.gz` | Stops, saying why the link is needed and what to give |
 | `links.card_link` | set whenever the mode has short reads, unless `directories.card_db` is set | Stops naming the mode and both keys |
 | `links.phix_link` | set whenever the mode has short reads | Stops naming the key and the mode |
-| `links.checkv_link` | a `.tar.gz` if set | Stops |
+| `links.checkv_link` | a `.tar.gz` if set, unless `directories.checkv_db` is set (the link is then ignored, with a note) | Stops |
 | `links.genomad_link` | when `phage.caller` is `genomad`: a `.tar.gz` if set | Stops |
 | `links.ecofolddb_link` | when `traits.run` is true: a `.tar.gz` if set, and set unless `directories.ecofolddb_db` is | Stops |
 | `resources.threads`, `ram_gb`, `runtime_hours` | a whole number, 1 or more | Stops, naming the key and the value |

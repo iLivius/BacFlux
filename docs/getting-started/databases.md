@@ -251,8 +251,8 @@ Set any of these and the corresponding download is skipped entirely.
 | `directories.vs2_db` | what `virsorter setup` produced (~10 GB) | only read when `phage.caller: virsorter2` |
 | `directories.antismash_db` | what `download-antismash-databases` produced | large |
 | `directories.dbcan_db` | a dbCAN database matching the version in `links.dbcan_link` | avoids a repeat download per project |
-| `directories.card_db` | an extracted CARD database | otherwise CARD is downloaded once into each output folder and kept there |
-| `directories.genomad_db` | the **inner** `genomad_db/` directory — the one holding `version.txt` and `genomad_db.dbtype` | its downloader hard-codes one host with no mirror option, so a local copy is the only fallback |
+| `directories.card_db` | an extracted CARD database | otherwise CARD is downloaded once into each output folder and kept there; only read in `illumina` and `hybrid` |
+| `directories.genomad_db` | the **inner** `genomad_db/` directory — the one holding `version.txt` and `genomad_db.dbtype` | its downloader hard-codes one host with no mirror option, so a local copy is the only fallback; only read when `phage.caller: genomad` |
 | `directories.baktfold_db` | the directory `baktfold install -d <dir>` filled | about 22 GB per output folder otherwise; only read when `baktfold.run` or `traits.run` is true |
 | `directories.ecofolddb_db` | the `EcoFoldDB_v2.0/` folder of the **Zenodo** archive — the one holding `EcoFoldDB.dbtype` and `EcoFoldDB_descriptions.txt` | only read when `traits.run: true`. The copy in the authors' GitHub repository names some entries differently, and the run stops on it, naming them |
 
