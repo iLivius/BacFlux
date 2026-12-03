@@ -677,6 +677,13 @@ def warn_if_selection_looks_wrong(bp_by_genus, total_bp, removed_bp,
     relatives. The selector cannot tell that apart from real contamination, and
     without this warning it proceeds silently either way.
 
+    Two warnings, each printed only when its condition holds:
+      * CONFUSED_GENUS_COUNT (2) or more genera each hold at least
+        MAJOR_GENUS_BASE_FRACTION (5%) of the assembly's base pairs. Contigs
+        BLAST could not place ("no-hit") are not counted as a genus here;
+      * more than LARGE_REMOVAL_BASE_FRACTION (20%) of the assembly's base
+        pairs are being removed.
+
     Input:  base pairs per genus, the assembly total, and how much is being
             removed (all in bp); the name of the decisions file to point the
             reader at; and whether this run is only a check (--check-only), in
@@ -687,7 +694,22 @@ def warn_if_selection_looks_wrong(bp_by_genus, total_bp, removed_bp,
     if not total_bp:
         return
 
-    major = [g for g, bp in bp_by_genus.items() if bp / total_bp >= MAJOR_GENUS_BASE_FRACTION]
+    # The genera that each hold at least MAJOR_GENUS_BASE_FRACTION of the
+    # assembly's base pairs. Contigs BLAST could not place ("no-hit") are left
+    # out of this list: no-hit names no organism, so it is not a second genus,
+    # and counting it would call an isolate with one genus a possible mixed
+    # culture as soon as its unplaced contigs reach that share.
+    # Their base pairs still count in total_bp, so each share below is a share
+    # of the whole assembly, as the message says. Unplaced contigs are judged
+    # elsewhere: when discarded, they count in the removal warning below, and
+    # in auto mode warn_if_unplaced_outweigh_kept_genus() says when they
+    # outweigh the kept genus.
+    major = []
+    for genus, bp in bp_by_genus.items():
+        if is_no_hit(genus):
+            continue
+        if bp / total_bp >= MAJOR_GENUS_BASE_FRACTION:
+            major.append(genus)
     removed_fraction = removed_bp / total_bp
 
     if len(major) >= CONFUSED_GENUS_COUNT:

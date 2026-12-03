@@ -450,7 +450,7 @@ These warnings do not alter the decisions.
 
 | Message begins | Condition | What to inspect |
 |---|---|---|
-| `WARNING: <N> genera each hold at least 5% of this assembly` | At least two genera each account for at least 5% of assembly length | Possible mixed culture or assignment of one genome across several genera |
+| `WARNING: <N> genera each hold at least 5% of this assembly` | At least two genera, not counting unclassified contigs (`no-hit`), each account for at least 5% of assembly length | Possible mixed culture or assignment of one genome across several genera |
 | `WARNING: decontamination is discarding <N>% of the assembly` | More than 20% of assembly length is removed | Possible excessive filtering; compare removed contigs and assembly QC |
 | `WARNING: <N> contigs from BlobTools table were not found in FASTA.` | Contig identifiers in the BlobTools table are absent from the FASTA | Input-table mismatch or rewritten contig headers |
 

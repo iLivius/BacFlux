@@ -22,7 +22,9 @@ genus:
   * mode include with no genus to keep for this sample (an
     include_genera_by_sample or sample_overrides file that leaves it out): the
     run stops with a [BacFlux] message that names the sample and says where
-    to give a genus.
+    to give a genus;
+  * the warning about several genera each holding 5% of the assembly, which
+    does not count unplaced contigs ("no-hit") as a genus.
 
 No tools and no databases: a made-up BlobTools table and FASTA are written to a
 temporary folder and the script is run on them, the way rule select_contigs
@@ -33,6 +35,8 @@ Run either way:
     python workflow/scripts/10_decontam/test_select_contigs_by_taxonomy.py
 """
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -563,6 +567,45 @@ class TestIncludeWithoutAGenus(unittest.TestCase):
         # into the message checked above.
         with self.assertRaises(ValueError):
             sel.decide("chrom_1", "GenusK", "include", [], [], True, None)
+
+
+# ── The warning about several genera ─────────────────────────────────────────
+# warn_if_selection_looks_wrong() warns when two or more genera each hold at
+# least 5% of the assembly: either a mixed culture, or one genome that BLAST
+# split across related genera. Contigs BLAST could not place ("no-hit") name no
+# organism, so they are not counted as a genus there.
+
+def printed_warnings(bp_by_genus, removed_bp):
+    """Run warn_if_selection_looks_wrong() on made-up base pairs per genus and
+    return what it prints. The assembly total is the sum of all the base pairs,
+    unplaced contigs included, as in main()."""
+    total_bp = sum(bp_by_genus.values())
+    # io.StringIO is a text "file" held in memory. redirect_stdout sends what
+    # the function prints there instead of to the screen, so it can be read.
+    captured = io.StringIO()
+    with contextlib.redirect_stdout(captured):
+        sel.warn_if_selection_looks_wrong(bp_by_genus, total_bp, removed_bp)
+    return captured.getvalue()
+
+
+class TestSeveralGeneraWarning(unittest.TestCase):
+
+    def test_unplaced_contigs_and_one_genus_give_no_genera_warning(self):
+        # GenusK holds 5,000 bp and the unplaced contigs 3,000 bp (38% of the
+        # assembly). There is one genus only, so no warning about several.
+        printed = printed_warnings({"GenusK": 5000, "no-hit": 3000}, removed_bp=3000)
+        self.assertNotIn("genera each hold", printed)
+        # The removal warning is a separate one, and the discarded unplaced
+        # contigs still count in it.
+        self.assertIn("WARNING: decontamination is discarding 38% of the assembly", printed)
+
+    def test_two_real_genera_still_warn(self):
+        # GenusE's 1,000 bp are 11% of the 9,000 bp assembly, unplaced contigs
+        # included, so two genera are over 5%; no-hit is not listed with them.
+        printed = printed_warnings({"GenusK": 5000, "GenusE": 1000, "no-hit": 3000},
+                                   removed_bp=0)
+        self.assertIn("WARNING: 2 genera each hold at least 5% of this assembly "
+                      "(GenusK 56%, GenusE 11%).", printed)
 
 
 if __name__ == "__main__":
