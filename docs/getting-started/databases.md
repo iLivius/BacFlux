@@ -289,10 +289,13 @@ the five `directories.*_db` values must be an existing directory holding one fil
 only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db`
 (eggNOG), `metadata/metadata.txt` (GTDB-Tk) and `mps.dmnd` (Platon). A dry run checks
 this before any job starts, so an empty path, a typo or the folder one level above the
-database stops it with the key's name. The databases themselves are not opened, so a
-copy that is incomplete or of the wrong release surfaces only when its tool runs. A dry
-run that reaches the job table means the plan is sound, not that every database is
-complete.
+database stops it with the key's name. Two of those files are also read, for the
+release: a Bakta `version.json` that gives a database version other than 6 stops the
+run, and a GTDB-Tk `metadata/metadata.txt` that names a release other than R232
+prints a `[BacFlux] WARNING`, after which the run goes on. An empty file, as in the
+dry-run stubs, is not read. The databases themselves are not opened, so a copy that is
+incomplete surfaces only when its tool runs. A dry run that reaches the job table means
+the plan is sound, not that every database is complete.
 
 **Disk.** The five databases under [The five you download](#the-five-you-download)
 take about 530 GB with the full Bakta database and about 450 GB with the light one,

@@ -352,8 +352,11 @@ screen is meaningful for all three. Read that organism in the audit file as
     `generate_gtdb_organism_table.py` is not invoked by any rule. It is run by hand,
     and both tables are committed to the repository; at run time
     `gtdb_amrfinder_organism.py` only reads them from disk, and needs no network
-    access. They need rebuilding when GTDB or AMRFinderPlus changes, not per sample,
-    and nothing in the workflow warns that they have gone stale. A stale table maps
+    access. They need rebuilding when GTDB or AMRFinderPlus changes, not per sample.
+    The workflow notices only the first case, and only warns: a `directories.gtdbtk_db`
+    of another GTDB release than R232, the release the shipped tables were built
+    from, prints a `[BacFlux] WARNING` at start-up, and the run goes on. Nothing
+    warns that a newer AMRFinderPlus database has made them stale. A stale table maps
     fewer species; an unmapped species silently loses its `--organism` flag, which
     means no point-mutation screening for that isolate. `check_gtdb_organism_table.py`
     validates a rebuild, and also reports a refused species that has disappeared from

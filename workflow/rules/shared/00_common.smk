@@ -17,7 +17,9 @@
 #                          hybrid | contigs).
 # 1b. Phage caller       : VirSorter2 (default) or geNomad (opt-in), and what
 #                          that choice turns on downstream.
-# 2.  Output root + DBs  : resolve OUT and every database / helper-script path.
+# 2.  Output root + DBs  : resolve OUT and every database / helper-script path,
+#                          and check that the Bakta and GTDB-Tk databases are the
+#                          releases the installed tools are made for.
 #                          Deliberately does NOT use Snakemake's workdir: — the
 #                          OUT block says why.
 # 3a. Resources          : CPUS, RAM, capped_cpus().
@@ -56,6 +58,7 @@
 
 import glob
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -448,12 +451,13 @@ def _required_database_dir(config_key, probe_relpath, hint):
 # downloads them (docs/getting-started/databases.md says how). The probe file for
 # each is one its tool reads before anything else:
 #   bakta_db  : version.json, which Bakta reads to check that the database fits
-#               its release.
+#               its release. BacFlux reads it too, just below this block.
 #   blast_db  : nodes.dmp, the NCBI taxonomy that BlobTools reads beside the BLAST
 #               volumes (blob_json takes it as an input, too).
 #   eggnog_db : eggnog.db, the annotation database eggNOG-mapper reads from its
 #               --data_dir.
 #   gtdbtk_db : metadata/metadata.txt, where GTDB-Tk reads the release's version.
+#               BacFlux reads it too, just below this block.
 #   platon_db : mps.dmnd, Platon's protein database. This check matters most for
 #               Platon: rule plasmid_search keeps the run going when Platon fails,
 #               so a wrong platon_db would not stop the run, and every plasmid
@@ -483,6 +487,160 @@ PLATONDB = _required_database_dir(
     "Point it at the Platon database folder (db/ in Platon's archive), the one "
     "holding mps.dmnd and refseq-plasmids.tsv.",
 )
+
+# ── Are the Bakta and GTDB-Tk databases the releases their tools are made for? ──
+# Two of the probe files above also say which release the database is, so two
+# small reads at start-up catch a database of another release before the first
+# job starts, instead of when its step runs:
+#   Bakta   : version.json gives the database version as "major" and "minor"
+#             numbers. The Bakta that BacFlux installs (workflow/envs/bakta.yaml)
+#             is made for database version 6.x and stops by itself on any other
+#             major version, but only when the annotation step starts, which in
+#             the modes with reads comes after the assembly. So another major
+#             version STOPS the run here, and so does a version.json that Bakta
+#             could not read either (not JSON, or no "major" entry): Bakta would
+#             stop the run anyway, and this way it stops before the first job.
+#   GTDB-Tk : metadata/metadata.txt names the GTDB release on its VERSION_DATA
+#             line, e.g. VERSION_DATA=r232. The GTDB-Tk that BacFlux installs
+#             (workflow/envs/gtdbtk.yaml) is made for r232, and the tables the
+#             mobilome module uses to choose the AMRFinderPlus organism were built
+#             from GTDB r232 too (docs/analysis/amr.md). Another release only
+#             WARNS, and the run goes on: GTDB-Tk's own check of the release does
+#             not stop on another one (it logs a warning for an older release and
+#             nothing for a newer one), so a stop here could forbid a run that
+#             GTDB-Tk would finish. An older release can still fail later inside
+#             GTDB-Tk: R226, for one, has no pre-built skani sketch, which GTDB-Tk
+#             2.7.2 reads. A file that cannot be read, or that has no VERSION_DATA
+#             line, also only warns, so this check never stops a run.
+# An EMPTY probe file is not read. It is the stub that the header of
+# config/config_v2_test_examples.yaml makes for a dry run on a computer that does
+# not hold the databases; no real copy has an empty version.json or metadata.txt.
+#
+# The two expected values change together with the tool pins: BAKTA_DB_MAJOR with
+# workflow/envs/bakta.yaml, GTDBTK_DB_RELEASE with workflow/envs/gtdbtk.yaml. A new
+# GTDB release also means rebuilding the AMRFinderPlus organism tables from it, and
+# updating the version table in docs/getting-started/databases.md.
+# This is start-up code, part of no rule, so adding or changing it re-runs no step.
+BAKTA_DB_MAJOR = 6
+GTDBTK_DB_RELEASE = "r232"
+
+
+def _bakta_db_release_problem(folder):
+    # Read the database version from Bakta's version.json and compare it with
+    # BAKTA_DB_MAJOR.
+    #   Takes in: the Bakta database folder (BAKTADB, just above, already checked
+    #             to hold version.json).
+    #   Does:     leaves an empty version.json (the dry-run stub) unread. Otherwise
+    #             reads it as JSON, as Bakta does (check() in Bakta's db.py), and
+    #             takes its "major" entry. JSON that is not a set of named entries
+    #             (a list, say) counts as having no "major" entry.
+    #   Produces: the [BacFlux] message that stops the run (the caller just below
+    #             passes it to sys.exit) when the file cannot be read as JSON, has
+    #             no "major" entry, or gives another major version; None when the
+    #             version fits, or for the empty stub.
+    version_file = os.path.join(folder, "version.json")
+    if os.path.getsize(version_file) == 0:
+        return None
+    where = f"[BacFlux] directories.bakta_db is '{folder}'"
+    what_to_do = (
+        f"Point it at a complete Bakta {BAKTA_DB_MAJOR}.x database (db/ or db-light/ in "
+        f"Bakta's archive): docs/getting-started/databases.md gives the download "
+        f"commands, and https://doi.org/10.5281/zenodo.4247253 lists every release."
+    )
+    try:
+        with open(version_file, encoding="utf-8") as handle:
+            version_info = json.load(handle)
+    except (OSError, ValueError) as error:
+        # OSError: the file cannot be opened (no permission, a folder of that
+        # name). ValueError: it is not JSON, or not text at all (json's own error
+        # and UnicodeDecodeError are both kinds of ValueError).
+        return (
+            f"{where}, but its version.json cannot be read as JSON ({error}). Bakta "
+            f"reads the database version from that file and stops when it cannot. "
+            f"{what_to_do}"
+        )
+    major = None
+    if isinstance(version_info, dict):
+        major = version_info.get("major")
+    if major is None:
+        return (
+            f"{where}, but its version.json gives no database version (no \"major\" "
+            f"entry). Bakta reads the database version from that file and stops "
+            f"when it cannot. {what_to_do}"
+        )
+    if major != BAKTA_DB_MAJOR:
+        return (
+            f"{where}, whose version.json gives database version {major}, but the "
+            f"Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs database "
+            f"version {BAKTA_DB_MAJOR}.x, and stops on any other when the annotation "
+            f"step starts. {what_to_do}"
+        )
+    return None
+
+
+def _gtdbtk_db_release_warning(folder):
+    # Read the GTDB release from GTDB-Tk's metadata/metadata.txt and compare it
+    # with GTDBTK_DB_RELEASE.
+    #   Takes in: the GTDB-Tk release folder (GTDBTKDB, just above, already
+    #             checked to hold metadata/metadata.txt).
+    #   Does:     leaves an empty metadata.txt (the dry-run stub) unread.
+    #             Otherwise reads the release the way GTDB-Tk 2.7.2 does
+    #             (_read_metadata_file() in its config package): each line is
+    #             stripped and split at "=", the text after VERSION_DATA= is the
+    #             release, and a later VERSION_DATA line replaces an earlier one.
+    #             errors="replace" turns a byte that is not text into a stand-in
+    #             character instead of an error, as the file only needs to be
+    #             searched for that one line.
+    #   Produces: a [BacFlux] WARNING line when the file cannot be read, has no
+    #             VERSION_DATA line, or names another release; None when the
+    #             release fits, or for the empty stub. The caller just below
+    #             prints it, and the run goes on.
+    metadata_file = os.path.join(folder, "metadata", "metadata.txt")
+    if os.path.getsize(metadata_file) == 0:
+        return None
+    where = f"[BacFlux] WARNING directories.gtdbtk_db is '{folder}'"
+    release = None
+    try:
+        with open(metadata_file, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                parts = line.strip().split("=")
+                if parts[0] == "VERSION_DATA" and len(parts) > 1:
+                    release = parts[1]
+    except OSError as error:
+        return (
+            f"{where}, but its metadata/metadata.txt cannot be read ({error}), so its "
+            f"GTDB release cannot be compared with {GTDBTK_DB_RELEASE}, the one the "
+            f"GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for. "
+            f"GTDB-Tk reads that file too: check that you can read it. The run goes on."
+        )
+    if release is None:
+        return (
+            f"{where}, but its metadata/metadata.txt has no VERSION_DATA line, where "
+            f"GTDB-Tk reads which GTDB release the folder holds, so the release cannot "
+            f"be compared with {GTDBTK_DB_RELEASE}, the one the GTDB-Tk that BacFlux "
+            f"installs (workflow/envs/gtdbtk.yaml) is made for. Check that the folder "
+            f"is a complete GTDB-Tk release folder. The run goes on."
+        )
+    if release != GTDBTK_DB_RELEASE:
+        return (
+            f"{where}, whose metadata/metadata.txt names the release '{release}', but "
+            f"the GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for "
+            f"release {GTDBTK_DB_RELEASE}, and the tables the mobilome module uses to "
+            f"choose the AMRFinderPlus organism were built from {GTDBTK_DB_RELEASE} too. "
+            f"Point directories.gtdbtk_db at the GTDB {GTDBTK_DB_RELEASE.upper()} release "
+            f"folder, unless you chose this release on purpose. The run goes on."
+        )
+    return None
+
+
+# Run both checks once, while the workflow is read: a Bakta problem stops the run
+# here (exit status 1), a GTDB-Tk one is printed and the run goes on.
+_bakta_release_problem = _bakta_db_release_problem(BAKTADB)
+if _bakta_release_problem is not None:
+    sys.exit(_bakta_release_problem)
+_gtdbtk_release_warning = _gtdbtk_db_release_warning(GTDBTKDB)
+if _gtdbtk_release_warning is not None:
+    print(_gtdbtk_release_warning)
 
 # CheckV's path is OPTIONAL — hence .get() rather than bracket access. Unlike the
 # five required databases above, BacFlux can fetch this one itself, so naming a

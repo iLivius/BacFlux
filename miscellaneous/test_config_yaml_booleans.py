@@ -43,6 +43,13 @@ not one of its three words, stop with a [BacFlux] message, not a Python error.
 A copy of the workflow whose rule folder for the mode is missing or empty stops
 before any job, instead of planning a run with nothing to make.
 
+Two of the five required databases are also checked for their release. A Bakta
+database whose version.json gives another major version than 6, or a version.json
+Bakta could not read either, stops the run with a [BacFlux] message. A GTDB-Tk
+database of another release than r232, or one whose release cannot be read, only
+prints a [BacFlux] WARNING, and the dry run still succeeds. Empty probe files, like
+the stubs every other test uses, are not read.
+
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
 mode and Filtlong reads the trimmed reads; a bare off means off and Filtlong reads
@@ -473,6 +480,115 @@ class TestConfigYamlBooleans(unittest.TestCase):
                                   f"[BacFlux] directories.{key} is '{empty_folder}', "
                                   f"but it has no '{probe}'")
 
+    # ── The release of the Bakta and GTDB-Tk databases ──
+    # Besides looking for the probe files, the start-up code reads two of them
+    # (00_common.smk, section 2, just after the five required databases): Bakta's
+    # version.json must give database version 6, or the run stops; a GTDB release
+    # other than r232 in GTDB-Tk's metadata/metadata.txt only prints a warning, and
+    # the run goes on. Empty probe files, like the class's own stubs, are not read.
+    # These tests write stub folders of their own, whose probe file holds text in
+    # the layout of the real file.
+
+    # Real-looking contents: the first entries of a Bakta 6.0 and a Bakta 5.1
+    # version.json, all on one line.
+    BAKTA_VERSION_6 = '{"date": "2025-02-24", "major": 6, "minor": 0, "type": "full"}\n'
+    BAKTA_VERSION_5 = '{"date": "2024-01-19", "major": 5, "minor": 1, "type": "full"}\n'
+
+    @staticmethod
+    def gtdb_metadata(release):
+        """A GTDB-Tk metadata.txt naming `release`, with the real file's three lines
+        (its two RED tables shortened)."""
+        return ('RED_DIST_BAC_DICT={"d__": 0.00, "p__": 0.34}\n'
+                'RED_DIST_ARC_DICT={"d__": 0.00, "p__": 0.29}\n'
+                'VERSION_DATA=' + release + '\n')
+
+    def release_stub(self, key, name, content):
+        """A stub folder for directories.<key> (bakta_db or gtdbtk_db), named after
+        `name`, whose probe file holds `content`; returns the folder.
+
+        content None makes the probe a FOLDER of that name instead of a file. It
+        exists, so the check for the probe file passes, but it cannot be opened as a
+        file: a way to test an unreadable probe file that works for every user (a
+        file without read permission can still be read by the root user). The folder
+        gets one file inside, because some file systems (btrfs, for one) give an
+        empty folder the size 0, and an empty probe is the dry-run stub, not read."""
+        folder = os.path.join(self.tmp.name, f"release_{key}_{name}")
+        probe = os.path.join(folder, REQUIRED_DATABASE_PROBES[key])
+        if content is None:
+            os.makedirs(probe, exist_ok=True)
+            open(os.path.join(probe, "not_the_probe.txt"), "w").close()
+        else:
+            os.makedirs(os.path.dirname(probe), exist_ok=True)
+            with open(probe, "w", encoding="utf-8") as handle:
+                handle.write(content)
+        return folder
+
+    def test_databases_of_the_expected_release_pass_without_a_word(self):
+        # The releases the installed tools are made for, and the empty stubs, which
+        # are not read: both plan the run, and neither prints a release message.
+        bakta = self.release_stub("bakta_db", "v6", self.BAKTA_VERSION_6)
+        gtdbtk = self.release_stub("gtdbtk_db", "r232", self.gtdb_metadata("r232"))
+        for changes in ({"directories.bakta_db": bakta, "directories.gtdbtk_db": gtdbtk}, {}):
+            with self.subTest(changes=changes):
+                status, output = self.dry_run(changes)
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertNotIn("[BacFlux] directories.bakta_db", output)
+                self.assertNotIn("[BacFlux] WARNING directories.gtdbtk_db", output)
+
+    def test_a_bakta_database_of_another_version_stops(self):
+        bakta = self.release_stub("bakta_db", "v5", self.BAKTA_VERSION_5)
+        self.assert_stops({"directories.bakta_db": bakta}, None,
+                          f"[BacFlux] directories.bakta_db is '{bakta}', whose version.json "
+                          f"gives database version 5", "needs database version 6.x",
+                          "docs/getting-started/databases.md")
+
+    def test_a_bakta_version_file_that_cannot_be_read_stops_with_a_bacflux_message(self):
+        # Bakta itself stops on each of these, so BacFlux stops too, at start-up,
+        # with a message of its own and not a Python error.
+        cases = (
+            ("not_json", "this is not json\n", "cannot be read as JSON"),
+            ("json_list", "[6, 0]\n", "no \"major\" entry"),
+            ("no_major", '{"date": "2025-02-24", "minor": 0, "type": "full"}\n',
+             "no \"major\" entry"),
+            ("a_folder", None, "cannot be read as JSON"),
+        )
+        for name, content, fragment in cases:
+            with self.subTest(case=name):
+                bakta = self.release_stub("bakta_db", name, content)
+                status, output = self.dry_run({"directories.bakta_db": bakta})
+                self.assertEqual(status, 1, output[-3000:])
+                self.assertIn(f"[BacFlux] directories.bakta_db is '{bakta}', but its "
+                              f"version.json", output)
+                self.assertIn(fragment, output)
+                self.assertNotIn("Traceback", output, output[-3000:])
+
+    def test_a_gtdb_release_other_than_r232_warns_and_the_run_goes_on(self):
+        gtdbtk = self.release_stub("gtdbtk_db", "r226", self.gtdb_metadata("r226"))
+        status, output = self.dry_run({"directories.gtdbtk_db": gtdbtk})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn(f"[BacFlux] WARNING directories.gtdbtk_db is '{gtdbtk}', whose "
+                      f"metadata/metadata.txt names the release 'r226'", output)
+        self.assertIn("is made for release r232", output)
+        self.assertIn("The run goes on.", output)
+
+    def test_a_gtdb_metadata_file_without_a_release_only_warns(self):
+        # No VERSION_DATA line, and a probe that cannot be opened: GTDB-Tk's release
+        # cannot be read, which is worth a warning but, like another release, never
+        # stops the run.
+        cases = (
+            ("no_version_line", 'RED_DIST_BAC_DICT={"d__": 0.00}\n', "has no VERSION_DATA line"),
+            ("a_folder", None, "cannot be read"),
+        )
+        for name, content, fragment in cases:
+            with self.subTest(case=name):
+                gtdbtk = self.release_stub("gtdbtk_db", name, content)
+                status, output = self.dry_run({"directories.gtdbtk_db": gtdbtk})
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn(f"[BacFlux] WARNING directories.gtdbtk_db is '{gtdbtk}', but "
+                              f"its metadata/metadata.txt", output)
+                self.assertIn(fragment, output)
+                self.assertNotIn("Traceback", output, output[-3000:])
+
     # ── What must still parse ──
 
     def test_template_config_parses(self):
@@ -776,10 +892,11 @@ class TestConfigYamlBooleans(unittest.TestCase):
     def make_trait_stubs(self, folder="ecofolddb_stub", leave_out=0):
         """Stub databases for a dry run with traits.run: true; returns (ecofolddb, baktfold).
 
-        A dry run opens no database file, with one exception: when
-        directories.ecofolddb_db is set, the start-up check reads its
-        EcoFoldDB_descriptions.txt and compares the entry names with the gene
-        dictionary that ships with BacFlux. So the EcoFoldDB stub holds the file the
+        A dry run opens few database files: Bakta's version.json and GTDB-Tk's
+        metadata/metadata.txt, for their release, unless they are empty, as the
+        class's stubs are; and, when directories.ecofolddb_db is set, the copy's
+        EcoFoldDB_descriptions.txt, whose entry names the start-up check compares
+        with the gene dictionary that ships with BacFlux. So the EcoFoldDB stub holds the file the
         start-up check looks for (EcoFoldDB.dbtype) and a descriptions table in the
         real column layout, written here from the names that dictionary uses, with
         invented values in every other column. leave_out drops that many names

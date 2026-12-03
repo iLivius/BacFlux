@@ -23,8 +23,12 @@
 #     platon_db) are checked at parse time: each must exist and hold one file
 #     that only a real copy of that database has (bakta_db: version.json,
 #     blast_db: nodes.dmp, eggnog_db: eggnog.db, gtdbtk_db: metadata/metadata.txt,
-#     platon_db: mps.dmnd). The databases themselves are not opened, so on a
-#     computer that does not hold them, empty stub files pass (commands below).
+#     platon_db: mps.dmnd). Two of those files are also read, for the release:
+#     bakta_db's version.json must give database version 6 (another stops the
+#     run), and gtdbtk_db's metadata/metadata.txt is compared with GTDB release
+#     r232 (another only warns). An empty file is not read, and the databases
+#     themselves are not opened, so on a computer that does not hold them, empty
+#     stub files pass (commands below).
 #     The OPTIONAL local-database keys (directories.checkv_db, vs2_db,
 #     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way when
 #     they are set, in a run that reads them (card_db only in illumina and

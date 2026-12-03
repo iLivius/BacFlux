@@ -54,6 +54,8 @@ it, before any job starts.
 | `input.illumina_dir`, `nanopore_dir`, `contigs_dir` | `[BacFlux] input.contigs_dir is not an existing directory: '/no/such/dir'` |
 | `directories.output_dir`, and the five databases you provide, left empty | `[BacFlux] directories.bakta_db is missing or empty, but every run needs it. …` |
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | `[BacFlux] directories.platon_db is '/data/db/platon', but it has no 'mps.dmnd'. Point it at the Platon database folder (db/ in Platon's archive) …` |
+| `directories.bakta_db` holding another Bakta database version | `[BacFlux] directories.bakta_db is '/path/to/bakta/db', whose version.json gives database version 5, but the Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs database version 6.x, …` |
+| `directories.gtdbtk_db` holding another GTDB release | `[BacFlux] WARNING directories.gtdbtk_db is '/path/to/release226', whose metadata/metadata.txt names the release 'r226', but the GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for release r232, … The run goes on.` |
 | `directories.antismash_db`, `dbcan_db`; `card_db` in `illumina` and `hybrid`; `vs2_db` or `genomad_db`, whichever `phage.caller` uses; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
 | `directories.checkv_db` | `[BacFlux] directories.checkv_db is '…', but that directory holds 0 CheckV database(s) (looking for */genome_db/checkv_reps.faa).` |
 | `links.dbcan_link`, plus `phix_link`, and `card_link` without `directories.card_db`, in the modes that need them, and `ecofolddb_link` or `directories.ecofolddb_db` with `traits.run: true` | the missing key is named |
@@ -73,6 +75,15 @@ that points at the *parent* of the versioned database folder; it is checked for
 exactly one `*/genome_db/checkv_reps.faa` underneath, so aiming a level too high or
 too low is caught as well (the `CHECKVDB` check in `00_common.smk`).
 
+Two of the five probe files are also read, for the release (functions
+`_bakta_db_release_problem` and `_gtdbtk_db_release_warning` in `00_common.smk`).
+Bakta's `version.json` must give database version 6, the version the installed Bakta
+1.12.1 needs; any other version, or a `version.json` that cannot be read, stops the
+run, because Bakta would stop on it too, at its annotation step. GTDB-Tk's
+`metadata/metadata.txt` should name release `r232` on its `VERSION_DATA` line; any
+other release, or a file whose release cannot be read, prints a `[BacFlux] WARNING`
+and the run goes on. An empty file, as in the dry-run stubs, is not read.
+
 `ecofolddb_db` gets a second check: every EcoFoldDB entry that the trait profile's
 gene dictionary, `trait_genes_v1.tsv`, uses must be listed in the copy's
 `EcoFoldDB_descriptions.txt`. The copy in
@@ -83,9 +94,10 @@ workflow download that archive.
 
 !!! warning "The check finds the right folder, not a complete database"
 
-    The start-up check looks for one file in each database folder; it opens no
-    database. A copy that is incomplete, damaged or of the wrong release passes it,
-    and fails only when Bakta, BLAST, eggNOG-mapper, GTDB-Tk or Platon reads it, which
+    The start-up check looks for one file in each database folder, and reads two of
+    them for the release (Bakta's and GTDB-Tk's, above); it opens no database. A copy
+    that is incomplete or damaged passes it, and fails only when Bakta, BLAST,
+    eggNOG-mapper, GTDB-Tk or Platon reads it, which
     for some is an hour or more into the run. Platon's failure does not even stop the
     run: the sample's `verified_plasmids.txt` then says that Platon exited with an
     error, and its plasmid answers are `not_assessed`. The `parameters.nt_version` files inside
@@ -347,8 +359,11 @@ record yourself
 **Cause.** GTDB-Tk hard-pins itself to one compatible reference release in its own
 source (`COMPATIBLE_REF_DATA_VERSIONS`). BacFlux pins **GTDB-Tk 2.7.2**, which
 requires **GTDB R232**, so an older release such as R220 or R226 is refused.
-GTDB-Tk makes the check itself, on startup, so the refusal lands in
-`logs/taxonomic_assignment_{sample}.log` rather than at parse time.
+The refusal comes from GTDB-Tk itself, so it lands in
+`logs/taxonomic_assignment_{sample}.log`, when the taxonomy step runs. At start-up
+BacFlux only warns: it reads the release named in `metadata/metadata.txt`, prints
+`[BacFlux] WARNING directories.gtdbtk_db is …, whose metadata/metadata.txt names the
+release 'r226', …` for any release other than R232, and the run goes on.
 
 **Fix.** Download R232 fresh and point `directories.gtdbtk_db` at the `release232`
 directory. There is no in-place upgrade, and taxonomy output cached from an older

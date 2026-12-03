@@ -210,10 +210,12 @@ A config with no `mode` at all stops with a `KeyError: 'mode'` from
     [BacFlux] directories.gtdbtk_db is '/data/db/GTDB_R232', but it has no 'metadata/metadata.txt'. Point it at the GTDB-Tk release folder itself (release232/ for R232), …
     ```
 
-    The databases themselves are not opened while the plan is built, so a copy that
-    is incomplete or of the wrong release surfaces only when its tool runs. A dry run
-    that reaches the job table means the plan is sound, not that every database is
-    complete.
+    Two of those files are also read, for the release: a Bakta database whose
+    `version.json` gives another version than 6 stops the run here too, and a GTDB
+    release other than R232 prints a `[BacFlux] WARNING`, after which the run goes
+    on. Beyond that, the databases are not opened while the plan is built, so a copy
+    that is incomplete surfaces only when its tool runs. A dry run that reaches the
+    job table means the plan is sound, not that every database is complete.
 
 ## Step 5 — the run
 
