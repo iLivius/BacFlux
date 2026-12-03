@@ -150,9 +150,9 @@ the list above:
 `workflow/envs/python.yaml`, a pinned Python with nothing else in it.
 The scripts import only Python's standard library, so there is no `pip install` step.
 
-The helper scripts' unit tests need nothing but Python and `pytest`, so they run
-from the launcher environment. `pytest` is not in the environment created above, so
-add it first:
+Apart from the five tests listed below, the helper scripts' unit tests need nothing
+but Python and `pytest`, so they run from the launcher environment. `pytest` is not
+in the environment created above, so add it first:
 
 ```bash
 conda install -n snakemake -c conda-forge pytest
@@ -163,10 +163,13 @@ Five tests are skipped by design, because each needs something the launcher
 environment does not have:
 
 - three check BacFlux's choice of AMRFinderPlus organism against real GTDB data,
-  and run only when environment variables name the files:
-  `BACFLUX_TEST_GTDBTK_SUMMARY`, `BACFLUX_TEST_GTDBTK_SAMPLE` and
-  `BACFLUX_TEST_GTDBTK_GENUS` for a GTDB-Tk summary table from a real run, and
-  `BACFLUX_TEST_GTDB_TAXONOMY` for the taxonomy table of the GTDB release;
+  and run only when environment variables point at it. Two need
+  `BACFLUX_TEST_GTDB_TAXONOMY`, the taxonomy table of the GTDB release
+  (`taxonomy/gtdb_taxonomy.tsv` inside the folder `directories.gtdbtk_db` names).
+  The third needs `BACFLUX_TEST_GTDBTK_SUMMARY`, the GTDB-Tk summary table of a
+  real hybrid run of an isolate whose genus AMRFinderPlus does not curate, with
+  `BACFLUX_TEST_GTDBTK_SAMPLE` and `BACFLUX_TEST_GTDBTK_GENUS` giving that
+  sample's name and the genus the table reports (without `g__`);
 - one writes a real AMR workbook file and needs XlsxWriter, which is in the
   workbook rules' own environment (`workflow/envs/report.yaml`), not in the
   launcher environment;

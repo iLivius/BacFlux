@@ -23,12 +23,13 @@
 #
 # Five tests are reported as skipped, by design, because the runner lacks what
 # each one needs (docs/getting-started/installation.md, section 4, lists them):
-# three need files from a real GTDB download, named by BACFLUX_TEST_*
-# environment variables; one needs the MultiQC version BacFlux installs for its
-# report, named by BACFLUX_TEST_MULTIQC; and one writes a real .xlsx workbook
-# with XlsxWriter, which is in the workbook rules' own environment
-# (workflow/envs/report.yaml) but comes with neither of the two packages
-# installed below. This workflow sets none of those variables.
+# three need real GTDB data (the release's taxonomy table, or the GTDB-Tk
+# summary table of a real run), named by BACFLUX_TEST_* environment variables;
+# one needs the MultiQC version BacFlux installs for its report, named by
+# BACFLUX_TEST_MULTIQC; and one writes a real .xlsx workbook with XlsxWriter,
+# which is in the workbook rules' own environment (workflow/envs/report.yaml)
+# but comes with neither of the two packages installed below. This workflow
+# sets none of those variables.
 
 name: tests
 
