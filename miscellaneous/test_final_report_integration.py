@@ -129,7 +129,13 @@ def test_report_dag_and_cli_matrix(tmp_path, input_config, report_parser,
     if traits:
         targets.append(str(output_root / "10.workbooks/SAMPLE1_traits.xlsx"))
     environment = os.environ.copy()
-    environment["XDG_CACHE_HOME"] = "/tmp/bacflux_test_cache"
+    # Snakemake keeps a cache folder for workflow source files: ~/.cache unless
+    # the XDG_CACHE_HOME variable names another place. Each dry run below writes
+    # a short-lived folder into it. Pointing XDG_CACHE_HOME at this test's own
+    # empty folder (tmp_path, which pytest makes and later deletes) keeps those
+    # writes out of the home folder, and gives every case of every run a cache
+    # of its own instead of one fixed folder that all users and runs would share.
+    environment["XDG_CACHE_HOME"] = str(tmp_path / "snakemake_cache")
     result = subprocess.run(
         [SNAKEMAKE, *targets, "--dry-run", "--printshellcmds", "--cores", "1",
          "--snakefile", str(SNAKEFILE), "--configfile", str(config_path)],
