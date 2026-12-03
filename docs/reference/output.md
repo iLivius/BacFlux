@@ -535,18 +535,21 @@ its log, the time the run took and, after a failure, `WorkflowError: …`) come 
 ```
 
 Under the line, BacFlux repeats the lines of each such job's log that begin with
-`[BacFlux]`, indented and led by the job. They are the message in which a BacFlux step
-says why it stopped, which is otherwise only in the log. For example:
+`[BacFlux]`, indented and led by the job. Usually the last of them is the message in
+which a BacFlux step says why it stopped, which is otherwise only in the log. A job
+that ended with a tool's own error shows only the notes its log held before, so read
+the log itself. For example:
 
 ```text
   find_ont_adapter (sample=SAMPLE1): [BacFlux] scan SAMPLE1: cannot read an input file: Compressed file ended before the end-of-stream marker was reached
 ```
 
 At most the last five such lines of each log are shown, and twenty in all; then one
-line says how many more the logs hold. Only the logs the rule itself writes are read. On
-a cluster, the line also names the executor's own log of the job, which holds what the
-workflow printed when it was read again on the node; that log is not read for these
-lines. A job that ended without such a line adds none. The table does not change.
+line says how many more of these lines were left out. Only the logs the rule itself
+writes are read. On a cluster, the line can also name the executor's own log of the
+job, which holds what the workflow printed when it was read again on the node; that log
+is not read for these lines. A job that ended without such a line adds none. These
+lines are printed only; they are not written to the table.
 
 | Column | What it holds |
 |---|---|

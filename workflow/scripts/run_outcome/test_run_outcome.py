@@ -297,28 +297,29 @@ GROUP_FAILURE_LOG = """\
 # executor's own log of the job, which is how Snakemake builds that item
 # (Job.get_log_error_info() in its jobs.py adds the executor's logs after the rule's). The
 # message line stands for the one an executor writes; its wording does not matter here.
-# RULE_LOG and CLUSTER_LOG are replaced by real paths in the tests.
+# The input and output folders are placeholders (/path/to/...); RULE_LOG and CLUSTER_LOG
+# are replaced by real paths in the tests.
 CLUSTER_FAILURE_LOG = """\
 Select jobs to execute...
 Execute 1 jobs...
 [Fri Nov 27 17:42:09 2026]
 rule filter_contigs:
-    input: /data/in/SAMPLE2.fasta
-    output: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    input: /path/to/in/SAMPLE2.fasta
+    output: /path/to/out/02.assembly/SAMPLE2/contigs_filt.fasta
     log: RULE_LOG
     jobid: 1
-    reason: Missing output files: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    reason: Missing output files: /path/to/out/02.assembly/SAMPLE2/contigs_filt.fasta
     wildcards: sample=SAMPLE2
     resources: tmpdir=/tmp
 [Fri Nov 27 17:43:30 2026]
 Error in rule filter_contigs:
     message: the cluster job failed.
     jobid: 1
-    input: /data/in/SAMPLE2.fasta
-    output: /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+    input: /path/to/in/SAMPLE2.fasta
+    output: /path/to/out/02.assembly/SAMPLE2/contigs_filt.fasta
     log: RULE_LOG, CLUSTER_LOG (check log file(s) for error details)
     shell:
-        head -n 1 /data/in/SAMPLE2.fasta > /data/out/02.assembly/SAMPLE2/contigs_filt.fasta
+        head -n 1 /path/to/in/SAMPLE2.fasta > /path/to/out/02.assembly/SAMPLE2/contigs_filt.fasta
         (command exited with non-zero exit code)
 Exiting because a job execution failed. Look above for error messages
 """
@@ -803,18 +804,49 @@ def test_the_table_keeps_its_five_columns_after_a_failure_with_bacflux_lines(tmp
     assert len(rows[1]) == 5
 
 
-def test_the_lines_under_the_outcome_line_stop_at_the_limit(tmp_path):
-    # A whole batch failing for the same reason (--keep-going): 30 jobs, one line each.
+def _failed_jobs_with_one_line_each(tmp_path, how_many):
+    # A whole batch failing for the same reason (--keep-going): how_many filter_contigs
+    # jobs, SAMPLE1, SAMPLE2, ..., each with a log in tmp_path that holds one [BacFlux]
+    # line. Returns the jobs as find_failed_jobs() would give them, for failed_job_details().
     failed_jobs = []
-    for number in range(1, 31):
+    for number in range(1, how_many + 1):
         job_log = tmp_path / f"filter_contigs_SAMPLE{number}.log"
         job_log.write_text(f"[BacFlux] filter_contigs SAMPLE{number}: a reason\n", encoding="utf-8")
         failed_jobs.append({"rule": "filter_contigs", "wildcards": f"sample=SAMPLE{number}",
                             "logs": [str(job_log)], "rule_logs": [str(job_log)]})
-    details = run_outcome.failed_job_details(failed_jobs)
+    return failed_jobs
+
+
+def test_the_lines_under_the_outcome_line_stop_at_the_limit(tmp_path):
+    # 30 jobs, one line each: the first twenty lines, then one closing line for the ten
+    # left out.
+    details = run_outcome.failed_job_details(_failed_jobs_with_one_line_each(tmp_path, 30))
     assert len(details) == run_outcome.DETAIL_LINES_SHOWN + 1
     assert details[0] == "  filter_contigs (sample=SAMPLE1): [BacFlux] filter_contigs SAMPLE1: a reason"
-    assert details[-1] == "  ... and 10 more [BacFlux] line(s), in the logs named above."
+    assert details[-1] == "  ... and 10 more such line(s) not shown; the logs named above hold them all."
+
+
+def test_one_line_over_the_limit_gives_a_closing_line_for_one(tmp_path):
+    # One job more than DETAIL_LINES_SHOWN (twenty), one line each: the last job's line
+    # is left out, and the closing line counts that one line.
+    limit = run_outcome.DETAIL_LINES_SHOWN
+    details = run_outcome.failed_job_details(_failed_jobs_with_one_line_each(tmp_path, limit + 1))
+    assert len(details) == limit + 1
+    assert details[limit - 1] == (
+        f"  filter_contigs (sample=SAMPLE{limit}): [BacFlux] filter_contigs SAMPLE{limit}: a reason"
+    )
+    assert details[limit] == "  ... and 1 more such line(s) not shown; the logs named above hold them all."
+
+
+def test_exactly_the_limit_gives_every_line_and_no_closing_line(tmp_path):
+    # Exactly DETAIL_LINES_SHOWN jobs, one line each: every line is shown, and nothing is
+    # left out, so no closing line follows.
+    limit = run_outcome.DETAIL_LINES_SHOWN
+    details = run_outcome.failed_job_details(_failed_jobs_with_one_line_each(tmp_path, limit))
+    assert len(details) == limit
+    assert details[-1] == (
+        f"  filter_contigs (sample=SAMPLE{limit}): [BacFlux] filter_contigs SAMPLE{limit}: a reason"
+    )
 
 
 def test_the_rule_logs_are_the_ones_the_start_block_names(tmp_path):

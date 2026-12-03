@@ -10,9 +10,10 @@ jobs:
   * one line near the end of the console output that says whether the run succeeded and,
     if not, which jobs did not finish and where their logs are, and whether the run was
     stopped (Ctrl-C, or a kill signal such as a batch system's time limit);
-  * under that line, after a failure or a stop, the [BacFlux] lines of the logs of the jobs
-    that did not finish (failed_job_details()): the message in which a BacFlux script or
-    rule says why it stopped, which would otherwise stay in the job's log;
+  * under that line, after a failure or a stop, the last [BacFlux] lines of the logs of the
+    jobs that did not finish (failed_job_details()). Usually the last of them is the message
+    in which a BacFlux script or rule says why it stopped, which would otherwise stay in the
+    job's log;
   * one row in <output_dir>/logs/run_outcome.tsv with the same facts, so that the outcome
     of the latest run, and of the runs before it, can be read later without the console.
 
@@ -168,10 +169,13 @@ STOP_LINES = (
 # fails ends the job before that grep runs: after a failure the message is only in the log.
 # So report_run_end() repeats those lines under the outcome line (failed_job_details()):
 #   * at most JOB_LOG_LINES_SHOWN lines of each log, the LAST ones, because a script writes
-#     the line that says why it stopped last;
+#     the line that says why it stopped last. A job that ended with a tool's own error, and
+#     not with a BacFlux message, shows only the [BacFlux] notes its log held before (some
+#     scripts write such notes while they work), so the reason is then in the log itself;
 #   * at most DETAIL_LINES_SHOWN lines in all. With --keep-going a whole batch of samples
 #     can fail for the same reason; the outcome line already names every failed job and its
-#     log, so after this many lines one closing line says how many more there are.
+#     log, so after this many lines one closing line says how many of the lines picked from
+#     the logs (at most JOB_LOG_LINES_SHOWN from each) were left out.
 BACFLUX_PREFIX = "[BacFlux]"
 JOB_LOG_LINES_SHOWN = 5
 DETAIL_LINES_SHOWN = 20
@@ -432,7 +436,10 @@ def failed_job_details(failed_jobs, limit=DETAIL_LINES_SHOWN):
                  Medaka model warning for another sample). Shown here, they would read as
                  the job's reason.
     limit:       how many of these lines to give at most (DETAIL_LINES_SHOWN); when there
-                 are more, one closing line says how many more the logs hold
+                 are more, one closing line says how many of them were left out. It counts
+                 only the lines picked from the logs, at most JOB_LOG_LINES_SHOWN from each,
+                 not every [BacFlux] line the logs hold, so it says that the logs named in
+                 the outcome line hold them all.
     Returns the lines in the order of the jobs; an empty list when no log holds one.
     Called by report_run_end().
     """
@@ -444,7 +451,7 @@ def failed_job_details(failed_jobs, limit=DETAIL_LINES_SHOWN):
     if len(details) <= limit:
         return details
     not_shown = len(details) - limit
-    closing_line = f"  ... and {not_shown} more [BacFlux] line(s), in the logs named above."
+    closing_line = f"  ... and {not_shown} more such line(s) not shown; the logs named above hold them all."
     return details[:limit] + [closing_line]
 
 
