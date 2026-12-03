@@ -99,7 +99,8 @@ resources:
 ```
 
 `dbcan_link` already carries that value in the shipped config; `phix_link` and
-`card_link` are empty and **required in `illumina` and `hybrid` mode** — they feed
+`card_link` are empty and **required in `illumina` and `hybrid` mode** (`card_link`
+not when `directories.card_db` names a copy of CARD you already hold) — they feed
 the PhiX removal step and the read-based CARD screen, neither of which exists in
 the other two modes. Every key, with its default and what it trades off, is in
 [configuration](../reference/configuration.md).
@@ -186,7 +187,7 @@ What is checked before the first job starts, and what each failure looks like:
 [BacFlux] mode=illumina requires 'input.illumina_dir' to be set in the config.
 [BacFlux] input.illumina_dir is not an existing directory: '/nope/reads'
 [BacFlux] mode=illumina removes PhiX spike-in reads before assembly, which requires 'links.phix_link' to be set in the config.
-[BacFlux] mode=illumina runs the read-based CARD AMR leg, which requires 'links.card_link' to be set in the config.
+[BacFlux] mode=illumina runs the read-based CARD AMR leg, which requires 'links.card_link' to be set in the config, or 'directories.card_db' to name a copy of CARD you already hold.
 [BacFlux] directories.bakta_db is missing or empty, but every run needs it. Set it in your config (config/config.yaml lists every key).
 [BacFlux] directories.checkv_db points at '/data/db/checkv', which is not a directory. …
 [BacFlux] Missing Illumina mate pair for sample 'isolate1': /data/reads/illumina/isolate1_R2.fastq.gz

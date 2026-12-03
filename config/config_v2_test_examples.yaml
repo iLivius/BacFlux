@@ -31,8 +31,9 @@
 #     hybrid, vs2_db only with phage.caller virsorter2, genomad_db only with
 #     genomad), so leave them out unless they point at a real copy.
 #   * The links each mode requires ARE validated: dbcan_link in every mode,
-#     phix_link and card_link wherever there are short reads. That is why the
-#     nanopore and contigs blocks below are shorter, not an oversight.
+#     phix_link wherever there are short reads, and card_link there too unless
+#     directories.card_db names a copy of CARD. That is why the nanopore and
+#     contigs blocks below are shorter, not an oversight.
 #   For a pure parse check, stub the input dirs and the five databases first, e.g.:
 #         mkdir -p /tmp/bf/in/illumina && touch /tmp/bf/in/illumina/S1_R1.fastq.gz /tmp/bf/in/illumina/S1_R2.fastq.gz
 #         mkdir -p /tmp/bf/in/nanopore && touch /tmp/bf/in/nanopore/S1_ont.fastq.gz

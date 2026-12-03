@@ -81,7 +81,7 @@ execution, model downloads or the contents of every database:
 | `resources.threads`, `ram_gb` or `runtime_hours` that is not a whole number of 1 or more | `_whole_number()` |
 | `parameters.eggnog.dbmem: true` with `resources.ram_gb` below 42 | `EGGNOG_DBMEM_GB` |
 | `parameters.decontamination.mode` or `auto_vote` that is not one of its options | `_decontam_settings()` |
-| `links.card_link` or `links.phix_link` unset in a mode that needs them | where `CARD_LINK` and `PHIX_LINK` are set |
+| `links.phix_link` unset in a mode that needs it, or `links.card_link` unset there with no `directories.card_db` | where `CARD_LINK` and `PHIX_LINK` are set |
 | the input directory this mode needs, unset or not a directory | `_require_input_dir()` |
 | a sample name containing one of <code>* # @ % ^ / ! ? &amp; : ; &#124; &lt; &gt;</code> or a space | `_check_sample_names()` |
 | an Illumina R1 with no R2 beside it | `_require_r2_mates()` |

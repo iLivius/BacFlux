@@ -159,7 +159,7 @@ same output directory across runs of a project and they are downloaded once.
 | Database | Where it lands | Link key | Read in |
 |---|---|---|---|
 | PhiX | `01.reads/phix/` (kept: the genome, and the Bowtie2 index the first run builds from it, about 8 MB) | `links.phix_link` | `illumina`, `hybrid` — **required** |
-| CARD | `05.amr/card_db/` (kept, about 50 MB) | `links.card_link` | `illumina`, `hybrid` — **required** |
+| CARD | `05.amr/card_db/` (kept, about 50 MB) | `links.card_link` | `illumina`, `hybrid` — **required** unless `directories.card_db` is set |
 | dbCAN | `04.annotation/dbcan/<version>/` | `links.dbcan_link` | all |
 | antiSMASH | `04.annotation/antismash/databases/` | — (its own downloader) | all |
 | CheckV | `07.phages/checkv_db/` | `links.checkv_link` | all |
@@ -174,7 +174,8 @@ in `workflow/data/adapters/`; Illumina's are downloaded because UniVec marks the
 copyright Illumina, Inc.
 
 `phix_link` and `card_link` ship empty and are required in the two modes that have
-short reads. An unset one stops the run at parse time, naming the key.
+short reads, `card_link` only when `directories.card_db` is empty. An unset one stops
+the run at parse time, naming the key.
 
 Two defaults point at Zenodo mirrors rather than the publisher's own host: CheckV's
 official database lives on `portal.nersc.gov`, as does geNomad's downloader, and

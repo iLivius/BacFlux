@@ -1585,7 +1585,8 @@ GTDBTK_RELABEL_AWK = _relabel_awk("taxonomy")
 # database is KEPT, like the PhiX genome and index, so it is fetched once per output
 # folder. Only the two PATHS are set here. The download URL, CARD_LINK, and the
 # local copy, CARDDB, are resolved in section 7 below, because that is where the
-# check "a short-read config must name links.card_link" belongs.
+# check "a short-read config must name links.card_link, or a copy of CARD in
+# directories.card_db" belongs.
 CARD_TARBALL = DIR_AMR + "/card.tar.bz2"
 CARD_DB_DIR  = DIR_AMR + "/card_db"
 
@@ -2734,9 +2735,12 @@ DBCAN_SENTINEL = DBCAN_DB_DIR + "/.verified.sha256"
 #                         it is set, rule download_amr_db_local links it into the
 #                         output folder and nothing is downloaded.
 #   links.card_link     : the archive rule download_amr_db downloads. Required in
-#                         these two modes. A missing link is reported here, at
-#                         parse time, naming the config key, instead of surfacing
-#                         as a bare KeyError from inside the download rule.
+#                         these two modes unless directories.card_db is set: with
+#                         a copy of your own, rule download_amr_db is not defined
+#                         (shared/50_amr.smk), so nothing would read the link.
+#                         With neither set, the run stops here, at parse time,
+#                         naming both keys, instead of handing wget an empty
+#                         address inside the download rule.
 # Both stay "" in nanopore and contigs, where the CARD rules are not defined.
 CARDDB = ""
 CARD_LINK = ""
@@ -2745,13 +2749,14 @@ if HAS_SHORT_READS:
         "card_db", "aro_index.tsv",
         "Point it at an extracted CARD database directory (containing aro_index.tsv, nucleotide_fasta_protein_homolog_model.fasta)."
     ))
+    CARD_LINK = str(_links.get("card_link") or "").strip()
     if CARDDB:
         print(f"Using the local CARD database at '{CARDDB}'. Nothing will be downloaded.")
-    CARD_LINK = str(_links.get("card_link") or "").strip()
-    if not CARD_LINK:
+    elif not CARD_LINK:
         sys.exit(
             f"[BacFlux] mode={MODE} runs the read-based CARD AMR leg, which requires "
-            "'links.card_link' to be set in the config."
+            "'links.card_link' to be set in the config, or 'directories.card_db' to "
+            "name a copy of CARD you already hold."
         )
 
 # PhiX: the small bacteriophage genome Illumina spikes into essentially every

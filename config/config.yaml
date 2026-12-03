@@ -104,15 +104,17 @@ directories:
 
 # Download URLs for databases the workflow fetches itself.
 #
-# phix_link and card_link are REQUIRED in the short-read modes and ignored in the
-# other two. Both are checked at parse time and name the missing key, rather than
-# failing inside a download rule an hour into the run.
+# phix_link is REQUIRED in the short-read modes, and so is card_link unless
+# directories.card_db names a copy of CARD you already hold; both are ignored in
+# the other two modes. Both are checked at parse time and name the missing key,
+# rather than failing inside a download rule an hour into the run.
 links:
   phix_link:   ""              # REQUIRED [illumina|hybrid] — the PhiX genome Illumina spikes
                                #   into nearly every lane; those reads are real sequence from
                                #   another organism and are mapped out before assembly.
   dbcan_link:  "https://zenodo.org/records/18622157/files/dbcan_db_v5.1.2.tar.gz"  # REQUIRED [all modes] — must be a .tar.gz (the .sha256 checksum URL and the extracted-DB folder name are derived from it)
-  card_link:   ""              # REQUIRED [illumina|hybrid] — CARD, for the read-mapping AMR leg.
+  card_link:   ""              # REQUIRED [illumina|hybrid] unless directories.card_db is set — CARD,
+                               #   for the read-mapping AMR leg.
                                #   Reads are immune to assembly collapse, so this leg sees
                                #   determinants the contig-based ABRicate leg can miss.
   checkv_link: "https://zenodo.org/records/21510554/files/checkv-db-v1.5.tar.gz"  # OPTIONAL [all modes] — unmodified mirror of CheckV's own DB (portal.nersc.gov is frequently unreachable). Empty => CheckV downloads its own default DB (from that same NERSC host). IGNORED when directories.checkv_db is set.

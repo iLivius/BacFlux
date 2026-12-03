@@ -34,7 +34,9 @@ is on.
 The other optional database settings follow the same rule: a local copy or a
 download link stops only a run that reads it. directories.card_db is read only in
 the modes with short reads, directories.vs2_db only with the VirSorter2 phage
-caller, and directories.genomad_db and links.genomad_link only with geNomad.
+caller, and directories.genomad_db and links.genomad_link only with geNomad. A
+local copy of CARD in directories.card_db replaces links.card_link, so the link
+may then stay empty; with neither set, the run stops and names both keys.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
@@ -959,6 +961,26 @@ class TestConfigYamlBooleans(unittest.TestCase):
             with self.subTest(changes=changes):
                 status, output = self.dry_run(changes)
                 self.assertEqual(status, 0, output[-3000:])
+
+    def test_a_local_card_copy_needs_no_card_link(self):
+        # With directories.card_db set, rule download_amr_db_local links the copy
+        # into the output folder, and download_amr_db, the one rule that reads
+        # links.card_link, is not defined. So the link may stay empty. With neither
+        # set, the run stops and names both keys. Checked in both modes that have
+        # short reads.
+        card = os.path.join(self.tmp.name, "card_stub")
+        os.makedirs(card, exist_ok=True)
+        open(os.path.join(card, "aro_index.tsv"), "w").close()
+        for mode in ("illumina", "hybrid"):
+            with self.subTest(mode=mode):
+                status, output = self.dry_run({"mode": mode, "directories.card_db": card,
+                                               "links.card_link": ""})
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn("rule download_amr_db_local", output)
+                self.assertNotIn("rule download_amr_db:", output)
+                self.assert_stops({"mode": mode, "links.card_link": ""}, None,
+                                  f"[BacFlux] mode={mode} runs the read-based CARD AMR leg",
+                                  "'links.card_link'", "'directories.card_db'")
 
 
 class ConfigBlockListTest(unittest.TestCase):
