@@ -144,7 +144,18 @@ class TestChooseLabelGenus(unittest.TestCase):
 class TestSelectorRun(unittest.TestCase):
 
     def setUp(self):
-        self.folder = tempfile.mkdtemp()
+        # unittest (and pytest, which runs these tests the same way) calls setUp
+        # before each test of this class. It makes a new, empty folder in the
+        # system's temporary folder (TMPDIR when it is set, otherwise usually
+        # /tmp). The test writes its made-up BlobTools table and FASTA there
+        # (write_inputs), and the selector writes its output files next to them.
+        # addCleanup hands unittest a job to do when the test ends, passed or
+        # failed: here, deleting the folder with everything in it. So a test run
+        # leaves no folders behind. The bacflux_test_ prefix makes a folder that
+        # a killed run could not delete easy to recognise.
+        scratch = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+        self.addCleanup(scratch.cleanup)
+        self.folder = scratch.name
 
     def test_bp_vote_keeps_the_chromosome(self):
         out = run_selector(self.folder, CONTIGS, ["--mode", "auto", "--auto-vote", "bp",
@@ -269,7 +280,12 @@ def write_override(folder, row):
 class TestCheckOnly(unittest.TestCase):
 
     def setUp(self):
-        self.folder = tempfile.mkdtemp()
+        # A new, empty folder for each test of this class, deleted with
+        # everything in it when the test ends, passed or failed (explained at
+        # TestSelectorRun.setUp above).
+        scratch = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+        self.addCleanup(scratch.cleanup)
+        self.folder = scratch.name
 
     def test_override_row_sets_the_mode_of_a_normal_screen(self):
         # The first screen follows the sample's row: include GenusE keeps the

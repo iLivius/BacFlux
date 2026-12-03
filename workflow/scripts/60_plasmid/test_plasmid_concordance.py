@@ -30,10 +30,30 @@ import unittest
 import plasmid_concordance as pc  # noqa: E402
 
 
+# One folder, SCRATCH, holds every file these tests write: the made-up Platon,
+# geNomad, BLAST-verdict and FASTA inputs, and the concordance tables the script
+# writes from them. It is a new, empty folder in the system's temporary folder
+# (TMPDIR when it is set, otherwise usually /tmp), made when this file is
+# loaded. unittest and pytest both look for a function named tearDownModule and
+# call it once, after the last test of this file; it deletes SCRATCH with
+# everything in it, so a test run leaves no files behind. Should it not run (for
+# example when no test of this file is selected), Python deletes the folder
+# when it exits.
+SCRATCH = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+
+
+def tearDownModule():
+    """Delete SCRATCH and every file the tests wrote into it."""
+    SCRATCH.cleanup()
+
+
 def write_temp(content):
-    """Write content to a throwaway temp file and return its path."""
+    """Write content to a new file in SCRATCH and return its path.
+
+    delete=False keeps the file after it is closed, so the code under test can
+    open it by its path; tearDownModule removes it together with SCRATCH."""
     handle = tempfile.NamedTemporaryFile(
-        mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        mode="w", suffix=".txt", delete=False, encoding="utf-8", dir=SCRATCH.name
     )
     handle.write(content)
     handle.close()
