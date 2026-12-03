@@ -75,12 +75,24 @@ ARO_INDEX = "\n".join([
 # One folder, SCRATCH, holds every file these tests write: the covstats and
 # aro_index fixtures above, and the report the script writes from them. It is a
 # new, empty folder in the system's temporary folder (TMPDIR when it is set,
-# otherwise usually /tmp), made when this file is loaded. unittest and pytest
-# both look for a function named tearDownModule and call it once, after the last
-# test of this file; it deletes SCRATCH with everything in it, so a test run
-# leaves no files behind. Should it not run (for example when no test of this
-# file is selected), Python deletes the folder when it exits.
-SCRATCH = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+# otherwise usually /tmp). unittest and pytest both look for two functions with
+# fixed names: setUpModule, which they call before the first test of this file,
+# makes the folder, and tearDownModule, which they call after the last, deletes
+# it with everything in it, so a test run leaves no files behind. pytest can run
+# the tests of one file in two separate groups (with --ff, for example, which
+# runs the tests that failed last time first); it then calls the pair once per
+# group, so each group gets a new folder of its own. A run that selects none of
+# this file's tests makes no folder at all. Until setUpModule runs, SCRATCH is
+# None.
+SCRATCH = None
+
+
+def setUpModule():
+    """Make SCRATCH, the new, empty folder the tests of this file write into."""
+    # global: assign the file-wide name SCRATCH, not a new name that would exist
+    # only inside this function.
+    global SCRATCH
+    SCRATCH = tempfile.TemporaryDirectory(prefix="bacflux_test_")
 
 
 def tearDownModule():
