@@ -55,6 +55,18 @@ What it writes
                   would remove every contig ends normally instead of stopping the
                   run. The FASTA and list it writes are read by nothing.
 
+When it stops the run
+---------------------
+Two problems found after the audit table and the composition report are written
+stop the run, with a message that begins with [BacFlux] and names the sample:
+  * no contig is kept, in a normal screen (with --check-only this is reported
+    and the script ends normally);
+  * none of the BlobTools contigs is in the FASTA, so the two inputs do not
+    describe the same assembly (with --check-only too).
+Snakemake deletes every output of a failed job, so before it stops, the script
+copies the audit table and the composition report into its log
+(copy_audit_to_log()), and the message names that log (job_log_name()).
+
 How auto mode picks the genus
 -----------------------------
 Auto mode keeps one genus, plus its aliases (GENUS_EQUIVALENCE_ALIASES), and
@@ -113,6 +125,12 @@ VALID_AUTO_VOTES = {"bp", "contigs"}
 # rather than guessed at; parse_bool() says what happens to anything else.
 FALSE_VALUES = {"false", "0", "no", "off"}
 TRUE_VALUES = {"true", "1", "yes", "on"}
+
+# The header line of the audit table (--decisions); its four columns are
+# described in the opening text of this file. Written once here because main()
+# needs it twice: for the table, and for the copy that copy_audit_to_log()
+# prints when the script stops the run.
+DECISIONS_HEADER = "contig\tassigned_genus\taction\treason\n"
 
 # Genus names that BLAST and BlobTools routinely split ONE organism across,
 # treated here as a single target so a genuine isolate contig is not thrown out
@@ -700,6 +718,67 @@ def warn_if_unplaced_outweigh_kept_genus(votes, auto_genus, auto_vote,
     )
 
 
+# ── Keep the audit in the log when this script stops the run ─────────────────
+
+def job_log_name(sample, check_only):
+    """Name the log, inside the output folder, that holds everything this script prints.
+
+    Both rules that run this script send its output and its errors into a log of
+    their own (`> {log} 2>&1` in shared/10_decontam.smk):
+      rule select_contigs        logs/select_contigs_<sample>.log
+      rule screen_final_contigs  logs/screen_final_contigs_<sample>.log
+    Only screen_final_contigs passes --check-only, so that flag tells the two
+    apart. If the log: line of either rule changes, change it here too.
+
+    Input:  the sample name and whether --check-only was given.
+    Output: the log's path relative to the output folder, e.g.
+            "logs/select_contigs_SAMPLE1.log".
+    Used by the stop messages in main(). They name the log rather than point
+    "above" in it, because the summary BacFlux prints when a run ends repeats
+    each [BacFlux] line of a failed job's log on the console, far from the log.
+    """
+    if check_only:
+        rule_name = "screen_final_contigs"
+    else:
+        rule_name = "select_contigs"
+    return f"logs/{rule_name}_{sample}.log"
+
+
+def copy_audit_to_log(audit_lines, decisions_path, composition_path):
+    """Print the audit table and the composition report, just before this script stops the run.
+
+    Why this exists. When the script stops the run on purpose (no contig kept, or
+    the two inputs describe different assemblies), the job fails, and Snakemake
+    deletes every output of a failed job, the audit table and the composition
+    report among them. The reason written for each contig would be lost exactly
+    when it is needed. Everything this script prints goes into the rule's log
+    (job_log_name()), and Snakemake keeps the log of a failed job, so the copy
+    printed here is the one that is left.
+
+    Input:  the lines of the audit table, header first, as main() wrote them to
+            --decisions; and the paths of the two files, to name them in the
+            copy. The composition report is read back from its file, which main()
+            has written by then (write_composition()).
+    Output: nothing; prints to stdout. The flush at the end sends the copy to the
+            log at once, so that it stands before the stop message, which Python
+            writes to stderr.
+    """
+    decisions_name = os.path.basename(decisions_path)
+    composition_name = os.path.basename(composition_path)
+    print(
+        f"The contamination screen stops this job here, and Snakemake then deletes "
+        f"its outputs, {decisions_name} and {composition_name} among them. Their "
+        "content follows."
+    )
+    print(f"--- {decisions_name}: one line per contig")
+    print("".join(audit_lines), end="")
+    print(f"--- {composition_name}: each genus's share of the assembly")
+    with open(composition_path, "r", encoding="utf-8") as handle:
+        print(handle.read(), end="")
+    print("--- end of the copy")
+    sys.stdout.flush()
+
+
 # ── Apply the policy and write the four output files ─────────────────────────
 
 def main():
@@ -798,17 +877,22 @@ def main():
 
     # One pass over the BlobTools rows: decide, write the audit line, and collect
     # the survivors. Alongside, count what is leaving (for the warnings) and
-    # what is staying (for the genus Bakta is given).
+    # what is staying (for the genus Bakta is given). Every line of the audit
+    # table is also kept in memory (audit_lines), for the copy that
+    # copy_audit_to_log() prints if this script has to stop the run.
     kept = []
     seen = set()
     removed_bp = 0
     kept_bp_by_genus = Counter()
     kept_contigs_by_genus = Counter()
+    audit_lines = [DECISIONS_HEADER]
     with open(args.decisions, "w", encoding="utf-8") as decisions:
-        decisions.write("contig\tassigned_genus\taction\treason\n")
+        decisions.write(DECISIONS_HEADER)
         for contig, genus in records:
             action, reason = decide(contig, genus, mode, include, exclude, discard_no_hit, auto_genus)
-            decisions.write(f"{contig}\t{genus}\t{action}\t{reason}\n")
+            audit_line = f"{contig}\t{genus}\t{action}\t{reason}\n"
+            decisions.write(audit_line)
+            audit_lines.append(audit_line)
 
             # A contig with no FASTA record has no sequence to count or keep;
             # the missing-contig warning further down reports those.
@@ -887,13 +971,28 @@ def main():
             f"WARNING: {len(missing)} contigs from BlobTools table were not found in FASTA.",
             file=sys.stderr,
         )
+    # The two stops below come after every file above is written, but Snakemake
+    # deletes all the outputs of a failed job, the audit table and the
+    # composition report among them. So each stop first copies both into the log
+    # (copy_audit_to_log()), then ends the script with sys.exit(message): Python
+    # prints the message to stderr, which the rule also sends to the log, and
+    # the exit status is 1. The [BacFlux] at the start of the message lets the
+    # summary at the end of the run repeat it on the console, which is why the
+    # message names the log (job_log_name()) instead of pointing "above".
+    log_name = job_log_name(args.sample, args.check_only)
+
     # None of BlobTools' contigs is in the FASTA: the two inputs do not describe
     # the same assembly. That is a wiring problem, so it stops the run even in a
     # check, rather than being reported as a policy that removes everything.
     if not any(contig in fasta_by_id for contig, _ in records):
-        raise ValueError(
-            f"None of the contigs in '{args.bestscore}' is in '{args.contigs}' for "
-            f"sample '{args.sample}': the two inputs do not describe the same assembly."
+        copy_audit_to_log(audit_lines, args.decisions, args.composition)
+        sys.exit(
+            f"[BacFlux] contamination screen, sample {args.sample}: none of the contigs "
+            f"in '{args.bestscore}' is in '{args.contigs}', so the two inputs do not "
+            "describe the same assembly. Snakemake deletes this job's outputs, so the "
+            "contigs of the BlobTools table, each with its genus and verdict, are copied "
+            f"into {log_name} in the output folder; compare their names with the "
+            "headers of the FASTA."
         )
     if not kept and args.check_only:
         # A check: report it and carry on. The verdicts above are the result, and
@@ -903,15 +1002,19 @@ def main():
             f"'{args.sample}'. Nothing is removed; the verdicts are in {args.decisions}."
         )
     elif not kept:
-        # Nothing survived. Raise rather than write an empty FASTA: Snakemake
+        # Nothing survived. Stop rather than write an empty FASTA: Snakemake
         # would otherwise mark the rule complete and every stage from annotation
-        # onwards would run on zero sequence. The decisions file written above is
-        # the first place to look — every contig there carries the reason it went,
-        # which separates a policy that names the wrong genus from a sample the
-        # taxonomy screen could not place at all.
-        raise ValueError(
-            f"No contigs were kept for sample '{args.sample}' with mode '{mode}'. "
-            "Check taxonomy assignments and decontamination settings."
+        # onwards would run on zero sequence. The audit table is the first place
+        # to look: every contig there carries the reason it went, which separates
+        # a policy that names the wrong genus from a sample the taxonomy screen
+        # could not place at all. Its copy in the log is the one that is left.
+        copy_audit_to_log(audit_lines, args.decisions, args.composition)
+        sys.exit(
+            f"[BacFlux] contamination screen, sample {args.sample}: no contigs were kept "
+            f"with mode '{mode}'. Snakemake deletes this job's outputs, so the reason "
+            f"for each contig and the genus composition are copied into {log_name} in "
+            "the output folder; check the taxonomy assignments there against the "
+            "decontamination settings (parameters.decontamination)."
         )
     print(f"Sample {args.sample} decontamination mode: {mode}")
     if mode == "auto":

@@ -337,9 +337,13 @@ the selector retains.
 genus assignments, resolves the settings for each sample, applies the policy and
 records the result for each contig in `contig_taxonomy_decisions.tsv`.
 
-If no contigs are retained, the primary selection step fails. It writes the
-decisions file before failing, so the reasons can be inspected instead of passing
-an empty assembly to downstream analyses.
+If no contigs are retained, the primary selection step stops the run instead of
+passing an empty assembly to downstream analyses. Snakemake deletes the outputs of
+a failed job, the decisions file among them, so before stopping, the script copies
+the decisions table and the genus composition into the job's log,
+`logs/select_contigs_{sample}.log`. It does the same when the BlobTools table and
+the FASTA do not describe the same assembly, a stop that also applies to the
+hybrid second screen, whose log is `logs/screen_final_contigs_{sample}.log`.
 
 ### BLAST of the final long-read assembly { #a-second-blast-in-the-long-read-modes }
 
@@ -467,8 +471,9 @@ with the contig decisions and the expected genome structure.
 
 ### When nothing survives
 
-If primary selection retains zero contigs, use the `reason` column in the audit
-file to distinguish a mismatched policy from a lack of usable assignments. The
+If primary selection retains zero contigs, use the `reason` column of the audit
+table, which is copied into `logs/select_contigs_{sample}.log` when the step
+stops, to distinguish a mismatched policy from a lack of usable assignments. The
 primary rule fails rather than writing an empty FASTA. The hybrid final-assembly
 screen is advisory and does not fail the run for this condition.
 

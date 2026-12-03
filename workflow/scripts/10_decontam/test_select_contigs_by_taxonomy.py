@@ -14,7 +14,11 @@ genus:
     organism name;
   * the composition report's line shape;
   * --check-only, the hybrid second screen: its mode is not replaced by a
-    sample's override row, and removing every contig does not stop the run.
+    sample's override row, and removing every contig does not stop the run;
+  * a stop after the files are written (no contig kept; the two inputs do not
+    describe the same assembly): the audit table and the composition report
+    are copied into the log first, because Snakemake deletes the outputs of a
+    failed job, and the message begins with [BacFlux] and names the log.
 
 No tools and no databases: a made-up BlobTools table and FASTA are written to a
 temporary folder and the script is run on them, the way rule select_contigs
@@ -239,7 +243,7 @@ class TestSelectorRun(unittest.TestCase):
         unplaced = {"contig_1": ("no-hit", 500), "contig_2": ("no-hit", 400)}
         out = run_selector(self.folder, unplaced, ["--mode", "auto", "--discard-no-hit", "false"])
         self.assertNotEqual(out["process"].returncode, 0)
-        self.assertIn("No contigs were kept", out["process"].stderr)
+        self.assertIn("no contigs were kept", out["process"].stderr)
         self.assertIn("contig_1\tno-hit\tremove\tauto_no_genus", read_text(out["decisions"]))
 
     def test_unplaced_contigs_outweighing_the_kept_genus_are_announced(self):
@@ -319,7 +323,7 @@ class TestCheckOnly(unittest.TestCase):
     def test_normal_screen_stops_when_every_contig_would_go(self):
         out = run_selector(self.folder, CONTIGS, ["--mode", "include", "--include-genera", "GenusZ"])
         self.assertNotEqual(out["process"].returncode, 0)
-        self.assertIn("No contigs were kept", out["process"].stderr)
+        self.assertIn("no contigs were kept", out["process"].stderr)
 
     def test_check_only_still_uses_the_override_discard_no_hit(self):
         # The row's discard_no_hit applies to the check too: with the run-wide
@@ -363,6 +367,111 @@ class TestCheckOnly(unittest.TestCase):
         decisions = read_text(out["decisions"]).splitlines()[1:]
         self.assertEqual(len(decisions), 4)
         self.assertTrue(all("\tremove\t" in row for row in decisions))
+
+
+# ── A stop keeps the audit in the log ────────────────────────────────────────
+# When the selector stops the run after writing its files, Snakemake deletes
+# every output of the failed job, the audit table and the composition report
+# with them; only the rule's log, which holds everything the script prints, is
+# kept. So before it stops, the script prints a copy of both files, and its
+# message names the log. Outside Snakemake nothing deletes the files, so here
+# the copy can be compared with them.
+
+def mismatched_inputs_command(folder, extra_args):
+    """Write the CONTIGS BlobTools table and a FASTA that holds none of its
+    contigs, so the two inputs describe different assemblies, and return the
+    command that runs the selector on them."""
+    table, _ = write_inputs(folder, CONTIGS)
+    other_fasta = os.path.join(folder, "other.fasta")
+    with open(other_fasta, "w", encoding="utf-8") as handle:
+        handle.write(">unrelated_1\nACGT\n")
+    return [
+        sys.executable, SCRIPT, "--bestscore", table, "--contigs", other_fasta,
+        "--sample", "SAMPLE1",
+        "--output-list", os.path.join(folder, "contigs.list"),
+        "--output-fasta", os.path.join(folder, "kept.fasta"),
+        "--composition", os.path.join(folder, "composition.txt"),
+        "--decisions", os.path.join(folder, "decisions.tsv"),
+    ] + extra_args
+
+
+class TestAuditSurvivesAStop(unittest.TestCase):
+
+    def setUp(self):
+        # A new, empty folder for each test of this class, deleted with
+        # everything in it when the test ends, passed or failed (explained at
+        # TestSelectorRun.setUp above).
+        scratch = tempfile.TemporaryDirectory(prefix="bacflux_test_")
+        self.addCleanup(scratch.cleanup)
+        self.folder = scratch.name
+
+    def test_a_stop_prints_every_contig_with_its_reason_and_the_composition(self):
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include", "--include-genera", "GenusZ"])
+        self.assertEqual(out["process"].returncode, 1)
+        printed = out["process"].stdout
+        for name, (genus, _) in CONTIGS.items():
+            self.assertIn(f"{name}\t{genus}\tremove\tnot_included_genus", printed)
+        self.assertIn("GenusK: bp 0.94  contigs 0.25", printed)
+
+    def test_the_copy_is_the_table_and_the_report_the_script_wrote(self):
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include", "--include-genera", "GenusZ"])
+        self.assertIn(read_text(out["decisions"]), out["process"].stdout)
+        self.assertIn(read_text(out["composition"]), out["process"].stdout)
+
+    def test_the_stop_message_begins_with_bacflux_and_names_the_log(self):
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include", "--include-genera", "GenusZ"])
+        message = out["process"].stderr.strip()
+        self.assertTrue(message.startswith(
+            "[BacFlux] contamination screen, sample SAMPLE1: no contigs were kept with "
+            "mode 'include'."), message)
+        self.assertIn("copied into logs/select_contigs_SAMPLE1.log in the output folder", message)
+        self.assertNotIn("Traceback", message)
+
+    def test_a_screen_that_keeps_contigs_prints_no_copy(self):
+        out = run_selector(self.folder, CONTIGS, ["--mode", "auto"])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertNotIn("Their content follows", out["process"].stdout)
+
+    def test_a_check_that_would_remove_everything_prints_no_copy(self):
+        # The check ends normally, so its files are kept and no copy is needed.
+        out = run_selector(self.folder, CONTIGS, ["--mode", "include", "--include-genera", "GenusZ",
+                                                  "--check-only"])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertNotIn("Their content follows", out["process"].stdout)
+
+    def test_mismatched_inputs_copy_the_audit_and_name_the_select_contigs_log(self):
+        process = subprocess.run(mismatched_inputs_command(self.folder, ["--mode", "off"]),
+                                 capture_output=True, text=True)
+        self.assertEqual(process.returncode, 1)
+        for name, (genus, _) in CONTIGS.items():
+            self.assertIn(f"{name}\t{genus}\tkeep\tmode_off", process.stdout)
+        self.assertIn("[BacFlux] contamination screen, sample SAMPLE1: none of the contigs",
+                      process.stderr)
+        self.assertIn("logs/select_contigs_SAMPLE1.log", process.stderr)
+
+    def test_mismatched_inputs_in_a_check_name_the_second_screens_log(self):
+        # Only rule screen_final_contigs passes --check-only, and its log has a
+        # name of its own.
+        process = subprocess.run(mismatched_inputs_command(self.folder, ["--mode", "off", "--check-only"]),
+                                 capture_output=True, text=True)
+        self.assertEqual(process.returncode, 1)
+        self.assertIn("Their content follows", process.stdout)
+        self.assertIn("logs/screen_final_contigs_SAMPLE1.log", process.stderr)
+        self.assertNotIn("logs/select_contigs_SAMPLE1.log", process.stderr)
+
+    def test_in_one_log_the_copy_comes_before_the_message(self):
+        # The rule sends output and errors into the same log (> {log} 2>&1), as
+        # done here. Output written to a file is held back in a buffer until it
+        # is flushed, while an error message goes out at once; the copy must
+        # still stand before the message in the log.
+        log_path = os.path.join(self.folder, "select_contigs_SAMPLE1.log")
+        with open(log_path, "w", encoding="utf-8") as log:
+            process = subprocess.run(mismatched_inputs_command(self.folder, ["--mode", "off"]),
+                                     stdout=log, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(process.returncode, 1)
+        log_text = read_text(log_path)
+        self.assertLess(log_text.index("--- end of the copy"),
+                        log_text.index("[BacFlux] contamination screen"))
 
 
 if __name__ == "__main__":

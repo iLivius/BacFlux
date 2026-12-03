@@ -401,13 +401,19 @@ only. It is empty when no kept contig has a genus, and Bakta then runs without o
 !!! note "If nothing survives at all, the rule fails"
 
     ```text
-    ValueError: No contigs were kept for sample 'X' with mode 'auto'.
-    Check taxonomy assignments and decontamination settings.
+    [BacFlux] contamination screen, sample SAMPLE1: no contigs were kept with mode
+    'auto'. Snakemake deletes this job's outputs, so the reason for each contig and
+    the genus composition are copied into logs/select_contigs_SAMPLE1.log in the
+    output folder; check the taxonomy assignments there against the decontamination
+    settings (parameters.decontamination).
     ```
 
     That is deliberate. An empty FASTA would let Snakemake mark the step complete
-    and every stage from annotation onwards would run on no sequence. The decisions
-    file is written before the check, so it is there to read.
+    and every stage from annotation onwards would run on no sequence. Snakemake
+    deletes the failed job's outputs, `contig_taxonomy_decisions.tsv` among them,
+    so the script copies that table and the genus composition into
+    `logs/select_contigs_{sample}.log` before it stops. BacFlux repeats the
+    message under the line it prints when the run ends.
 
 ## A plasmid is missing
 
