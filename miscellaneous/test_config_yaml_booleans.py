@@ -54,6 +54,12 @@ The BLAST database is looked for too: directories.blast_db must hold, directly a
 not in a subfolder, the .nal or .nin file of the database parameters.nt_version
 names, or the run stops with a [BacFlux] message naming both files and the folder.
 
+A sample name with a character outside plain ASCII (an umlaut, a Greek letter, a
+digit of another script) stops the run with a [BacFlux] message naming the sample:
+the name becomes Bakta's locus-tag prefix, and Bakta accepts only ASCII letters,
+digits and _ . - there. In an ASCII name, each other character Bakta refuses
+becomes one _ in the locus tag, which is cut to 24 characters.
+
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
 mode and Filtlong reads the trimmed reads; a bare off means off and Filtlong reads
@@ -651,6 +657,56 @@ class TestConfigYamlBooleans(unittest.TestCase):
         status, output = self.dry_run({"directories.blast_db": blast_db})
         self.assertEqual(status, 0, output[-3000:])
         self.assertNotIn("holds no BLAST database", output)
+
+    # ── Sample names and the Bakta locus tag ──
+    # The sample name becomes Bakta's locus-tag prefix (bakta_locus_tag in
+    # 00_common.smk), and Bakta accepts only ASCII letters, digits and _ . - there.
+    # _check_sample_names stops the run at start-up on a name with any character
+    # outside plain ASCII, instead of letting Bakta stop after the assembly. Each
+    # test writes its stub samples into a folder of its own, so the class's
+    # SAMPLE1 folders stay as they are.
+
+    def stub_samples(self, folder_name, sample, suffixes):
+        """Empty input files named <sample><suffix>, one per suffix, in a new
+        folder under the test's temporary directory; returns the folder."""
+        folder = os.path.join(self.tmp.name, "in", folder_name)
+        os.makedirs(folder, exist_ok=True)
+        for suffix in suffixes:
+            open(os.path.join(folder, sample + suffix), "w").close()
+        return folder
+
+    def test_a_sample_name_outside_plain_ascii_stops_naming_the_sample(self):
+        # A German umlaut, a Greek letter (in nanopore mode, whose discovery is
+        # its own), and the Arabic-Indic digit three, written as its code ٣
+        # because some editors show right-to-left digits out of place. Bakta's own
+        # pattern would let that digit through (its \d matches the digits of every
+        # script), but the rule is ASCII only, for letters and digits alike.
+        illumina_files = ("_R1.fastq.gz", "_R2.fastq.gz")
+        cases = (
+            ("illumina", "Stamm_ü1", illumina_files, "'ü'"),
+            ("nanopore", "Bacillus_α3", ("_ont.fastq.gz",), "'α'"),
+            ("illumina", "S٣", illumina_files, "'٣'"),
+        )
+        for index, (mode, sample, suffixes, shown) in enumerate(cases):
+            with self.subTest(sample=sample):
+                folder = self.stub_samples(f"non_ascii_{index}", sample, suffixes)
+                self.assert_stops(
+                    {"mode": mode, f"input.{mode}_dir": folder}, None,
+                    f"[BacFlux] Sample name '{sample}' contains characters outside "
+                    f"plain ASCII ({shown})",
+                    "becomes Bakta's locus-tag prefix",
+                    "Rename the input files",
+                )
+
+    def test_the_locus_tag_replaces_what_bakta_refuses_and_is_cut_to_24(self):
+        # An ASCII name with + and = in it, which Bakta refuses in a locus tag:
+        # each becomes one "_", and the tag is cut to 24 characters. The sample
+        # name itself stays as it is everywhere else.
+        sample = "Strain+1=x.y-z_extra_long_name"
+        folder = self.stub_samples("locus_tag", sample, ("_R1.fastq.gz", "_R2.fastq.gz"))
+        status, output = self.dry_run({"input.illumina_dir": folder}, extra_args=["-p"])
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn("--locus-tag Strain_1_x.y-z_extra_lon ", output)
 
     # ── What must still parse ──
 

@@ -85,7 +85,7 @@ execution, model downloads or the contents of every database:
 | `parameters.decontamination.mode` or `auto_vote` that is not one of its options | `_decontam_settings()` |
 | `links.phix_link` unset in a mode that needs it, or `links.card_link` unset there with no `directories.card_db` | where `CARD_LINK` and `PHIX_LINK` are set |
 | the input directory this mode needs, unset or not a directory | `_require_input_dir()` |
-| a sample name containing one of <code>* # @ % ^ / ! ? &amp; : ; &#124; &lt; &gt;</code> or a space | `_check_sample_names()` |
+| a sample name containing one of <code>* # @ % ^ / ! ? &amp; : ; &#124; &lt; &gt;</code>, a space, or a character outside plain ASCII | `_check_sample_names()` |
 | an Illumina R1 with no R2 beside it | `_require_r2_mates()` |
 | in hybrid mode, a sample that has reads of only one kind | the hybrid sample discovery (`_missing_long`, `_missing_short`) |
 

@@ -1814,7 +1814,9 @@ ABRICATE_DATABASES_TSV = DIR_AMR + "/abricate/abricate_databases.tsv"
 # name contains any of them is rejected. Underscore is intentionally ALLOWED — it
 # is common in real sample names and inside the {sample} token of {sample}_R1 —
 # matching the hybrid v1 behaviour (the other three v1 workflows used to reject
-# it; that stricter rule is dropped in v2).
+# it; that stricter rule is dropped in v2). Characters outside plain ASCII (ü, α)
+# are refused as well, by _check_sample_names (section 9), because Bakta refuses
+# them in the locus-tag prefix the name becomes.
 BAD_CHARS = set("*#@%^/! ?&:;|<>")
 
 # Small awk programs shared by several front-end rules. Kept here as raw strings
@@ -1842,15 +1844,15 @@ IGNORE_LIST_CMD = r"""BEGIN{FS="[[:space:]]+"} NR>1 && $4!="Y" {print $1}"""
 
 def bakta_locus_tag(sample):
     # Bakta needs a short, safe locus-tag prefix. Derive it from the sample name
-    # by keeping alphanumerics plus _ . - and replacing anything else with "_",
-    # then truncating to 24 characters. Raise if nothing usable survives — this
-    # runs when the annotation rule builds params.locus_tag, so the error points
-    # at the offending sample. The user's visible sample name is unchanged.
+    # by keeping alphanumerics plus _ . - and replacing anything else with "_"
+    # (one for one), then truncating to 24 characters. Runs when rule annotation
+    # builds params.locus_tag. The tag is never empty: sample discovery (section 9)
+    # never yields an empty name. The name holds only ASCII characters, because
+    # _check_sample_names (section 9) stops the run on any other, so the letters
+    # and digits kept are ASCII ones, which Bakta accepts. The user's visible
+    # sample name is unchanged.
     tag = "".join(char if char.isalnum() or char in "_.-" else "_" for char in str(sample))
-    tag = tag[:24]
-    if not tag:
-        raise ValueError(f"Unable to derive a valid Bakta locus tag from sample name '{sample}'.")
-    return tag
+    return tag[:24]
 
 
 def _as_decontam_text(value):
@@ -3257,10 +3259,15 @@ def _require_input_dir(config_key):
 
 
 def _check_sample_names(samples):
-    # Reject sample names that would break wildcards or paths, and echo each
-    # accepted sample so the user can confirm the batch before it runs. The stop
-    # message lists the characters that are not allowed, each in quotes (repr),
-    # so a space shows as ' ' instead of being invisible.
+    # Reject sample names that would break wildcards or paths, or that Bakta would
+    # refuse as a locus-tag prefix, and echo each accepted sample so the user can
+    # confirm the batch before it runs. The stop message lists the characters that
+    # are not allowed, each in quotes (repr), so a space shows as ' ' instead of
+    # being invisible.
+    #   Takes in: the sample names that discovery (just below) found in the input
+    #             folder of the mode.
+    #   Produces: nothing; it stops the run on the first bad name, in sorted order,
+    #             or prints one line per sample. Start-up code, part of no rule.
     for sample in sorted(samples):
         bad_chars = sorted(set(char for char in sample if char in BAD_CHARS))
         if bad_chars:
@@ -3268,6 +3275,25 @@ def _check_sample_names(samples):
             sys.exit(
                 f"[BacFlux] Sample name '{sample}' contains characters that are not "
                 f"allowed ({shown}). Rename the input files."
+            )
+        # A character outside plain ASCII (ü, é, α, or an invisible one such as a
+        # zero-width space) stops the run too. The sample name becomes Bakta's
+        # locus-tag prefix (bakta_locus_tag, section 5b), which keeps every letter
+        # and digit, and Bakta accepts only ASCII letters, digits, _ . and - there
+        # (its pattern is [A-Za-z\d_.-]). So a name such as Stamm_ü1 would pass
+        # every other check and stop Bakta only when the annotation step starts,
+        # after the assembly and the contamination screen. Bakta's \d also lets
+        # through the digits of other scripts (٣, the Arabic-Indic three), but the
+        # rule here stays plain: ASCII only, for letters and digits alike. repr
+        # shows an invisible character by its code, e.g. '​'.
+        non_ascii = sorted(set(char for char in sample if not char.isascii()))
+        if non_ascii:
+            shown = " ".join(repr(char) for char in non_ascii)
+            sys.exit(
+                f"[BacFlux] Sample name '{sample}' contains characters outside plain "
+                f"ASCII ({shown}). The sample name becomes Bakta's locus-tag prefix, "
+                f"and Bakta accepts only ASCII letters, digits, _ . and - there. "
+                f"Rename the input files using ASCII characters only (ü as ue, say)."
             )
         print(f"Sample {sample} will be processed.")
 

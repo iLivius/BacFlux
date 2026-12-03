@@ -119,7 +119,7 @@ cleaned down to results and archived.
 
 | Change | What to do |
 |---|---|
-| **Sample names may contain underscores** (and dots). Fifteen characters are still refused: `* # @ % ^ / ! ? & : ; | < >` and space | nothing, unless you had renamed files to avoid underscores |
+| **Sample names may contain underscores** (and dots). Fifteen characters are still refused: `* # @ % ^ / ! ? & : ; | < >` and space, and so is any character outside plain ASCII, such as `ü` | nothing, unless you had renamed files to avoid underscores; rename any file whose sample name holds a character outside plain ASCII |
 | **GTDB R232 with GTDB-Tk 2.7.2** | download R232; the pinned version rejects older releases |
 | **Bakta database v6.0** with Bakta 1.12.1 | download v6.0 |
 | **The virus caller is selectable.** VirSorter2 stays the default; geNomad is opt-in, and choosing it also produces a Platon + geNomad plasmid concordance table | nothing, unless you want geNomad |

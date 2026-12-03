@@ -150,7 +150,7 @@ the file lists the keys:
 | `mode` | present, and one of the four | Missing: stops with a `KeyError`. Present but unrecognised, or a bare `on`/`off`: stops, listing the four |
 | `input.<mode>_dir` | set, and an existing directory | Stops naming the key |
 | input files | at least one, all sharing one extension, extension recognised | Stops listing the extensions it found |
-| sample names | none of the refused characters listed under [Input](#input-all-modes) | Stops naming the offending sample |
+| sample names | none of the refused characters listed under [Input](#input-all-modes), and no character outside plain ASCII | Stops naming the offending sample and its refused characters |
 | Illumina samples | every R1 has its R2 | Stops naming the missing mate |
 | hybrid samples | present in both input directories | Stops listing samples missing from either side |
 | `directories.output_dir` | set: not missing, blank or `""` | Stops naming the key |
@@ -298,8 +298,12 @@ outright, anywhere in the name:
 
 `*` `#` `@` `%` `^` `/` `!` (space) `?` `&` `:` `;` `|` `<` `>`
 
-Everything else is accepted, underscores included. In `contigs` mode the *last*
-dot splits off the extension, so `my.genome.fasta` is read as sample
+So is any character outside plain ASCII, such as `ü`, `é` or `α`, digits of other
+scripts included: the name becomes Bakta's locus-tag prefix, and Bakta accepts only
+ASCII letters, digits, `_`, `.` and `-` there. Write `ü` as `ue`, say. Every other
+ASCII character is accepted, underscores included; in the locus tag, each one
+Bakta refuses becomes `_`, and the tag is cut to 24 characters. In `contigs` mode
+the *last* dot splits off the extension, so `my.genome.fasta` is read as sample
 `my.genome`; earlier dots stay part of the name and flow safely through paths and
 locus tags.
 

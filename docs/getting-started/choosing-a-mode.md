@@ -25,7 +25,8 @@ processing and in the read-dependent analyses they can perform.
 one batch must share the same one — a directory holding both `.fastq` and
 `.fastq.gz` stops the run and lists what it found. The same applies to the FASTA
 extension in `contigs` mode. Sample names may contain underscores and dots;
-spaces and the characters `* # @ % ^ / ! ? & : ; | < >` are rejected.
+spaces, the characters `* # @ % ^ / ! ? & : ; | < >` and any character outside
+plain ASCII, such as `ü`, are rejected.
 
 ## Configure the input mode { #the-switch }
 
