@@ -223,6 +223,11 @@ isolate2	Lysinibacillus;Brevibacillus
 *Lysinibacillus* and *Brevibacillus*. Other samples retain *Bacillus* and its
 aliases, such as *Priestia*, *Peribacillus* and *Paenibacillus*.
 
+In include mode, a sample left with no genus to keep (none in `include_genera`, no
+row in this file, and none in the `include_genera` cell of its `sample_overrides`
+row) stops the run at its contamination screen, which in the modes with reads comes
+after its assembly. The `[BacFlux]` message names the sample and those three places.
+
 **Override a sample's policy or lists.** In `sample_overrides`, `sample` and
 `mode` are required columns. `include_genera`, `exclude_genera` and
 `discard_no_hit` are optional. Non-empty cells replace the existing setting;

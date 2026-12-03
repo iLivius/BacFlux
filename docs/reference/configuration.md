@@ -177,7 +177,7 @@ the file lists the keys:
 | `parameters.spades_kmers` | `auto`, or odd ascending integers below 128 | Stops, naming the offending value |
 | `parameters.decontamination.mode`, `long_read_mode` | one of `auto`, `include`, `exclude`, `off`; a bare `off` counts as `off` | Stops |
 | `parameters.decontamination.auto_vote` | `bp` or `contigs` | Stops |
-| `parameters.decontamination.mode` or `long_read_mode` set to `include` | a genus to include: `include_genera`, `include_genera_by_sample` or a `sample_overrides` file | Stops |
+| `parameters.decontamination.mode` or `long_read_mode` set to `include` | a genus to include: `include_genera`, `include_genera_by_sample` or a `sample_overrides` file | Stops. With only a file set, a sample it leaves without a genus stops the run later, at that sample's contamination screen, with a message naming the sample |
 | `parameters.<mode>.flye_input_mode` | one of `auto`, `nano-raw`, `nano-hq` | Stops |
 | `parameters.<mode>.medaka_model`, when it names a model | the flow cell the model is for (`r941` = R9.4.1, `r1041` = R10.4.1) is the one the basecaller wrote into the headers of each sample's first 100 ONT reads; reads whose headers name none are not checked | Prints a `[BacFlux] WARNING` naming the sample, the model and the basecaller model; the run goes on ([why](../methods_medaka_model.md#start-up-check-against-the-read-headers)) |
 | `phage.caller` | `virsorter2` or `genomad`; there is no `off` | Stops, and says phage calling has no off switch |

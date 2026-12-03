@@ -648,6 +648,9 @@ rule select_contigs:
         discard_no_hit = DECONTAMINATION["discard_no_hit"],
     conda:
         "../../envs/python.yaml"
+    # select_contigs_by_taxonomy.py names this log in its stop messages
+    # (job_log_name()), so a person knows where the copied audit table is; change
+    # both together.
     log:
         LOGS + "/select_contigs_{sample}.log"
     shell:
@@ -827,6 +830,9 @@ if LONGREAD_SCREEN:
             discard_no_hit = DECONTAMINATION["discard_no_hit"],
         conda:
             "../../envs/python.yaml"
+        # select_contigs_by_taxonomy.py names this log in its stop messages
+        # (job_log_name()), so a person knows where the copied audit table is;
+        # change both together.
         log:
             LOGS + "/screen_final_contigs_{sample}.log"
         shell:
