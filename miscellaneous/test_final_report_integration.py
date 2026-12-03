@@ -66,8 +66,9 @@ def input_config(tmp_path_factory):
 
     databases = root / "databases"
     databases.mkdir()
-    # The five required databases, each a folder holding the one file the start-up
-    # check looks for (the same stubs the start-up tests use).
+    # The five required databases, each a folder holding the empty files the
+    # start-up check looks for, such as nodes.dmp and core_nt.nal in blast_db (the
+    # same stubs the start-up tests use).
     for key, folder in config_tests.make_required_database_stubs(str(databases)).items():
         config["directories"][key] = folder
     config["links"]["phix_link"] = "https://example.org/phix.fna.gz"

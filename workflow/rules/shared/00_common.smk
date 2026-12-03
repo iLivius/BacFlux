@@ -453,7 +453,9 @@ def _required_database_dir(config_key, probe_relpath, hint):
 #   bakta_db  : version.json, which Bakta reads to check that the database fits
 #               its release. BacFlux reads it too, just below this block.
 #   blast_db  : nodes.dmp, the NCBI taxonomy that BlobTools reads beside the BLAST
-#               volumes (blob_json takes it as an input, too).
+#               volumes (blob_json takes it as an input, too). The BLAST database
+#               itself is looked for in section 3a, once parameters.nt_version,
+#               its name, has been read.
 #   eggnog_db : eggnog.db, the annotation database eggNOG-mapper reads from its
 #               --data_dir.
 #   gtdbtk_db : metadata/metadata.txt, where GTDB-Tk reads the release's version.
@@ -1037,17 +1039,49 @@ def capped_cpus(n):
     return min(CPUS, n)
 
 
-# Which NCBI nucleotide database subfolder the contamination BLAST screens
-# against. Centralised here (was read inline in blast_contigs) with a safe
-# default so a config that omits it still parses. A bare off/no/false would
-# otherwise become core_nt without a word, and on/yes/true a folder named "True",
-# so a boolean stops the run (section 0).
+# Which NCBI BLAST database in directories.blast_db the contamination screen
+# searches: rules blast_contigs and blast_final_contigs (10_decontam.smk) run
+# blastn -db <blast_db>/<nt_version>, so this is the name of a database whose
+# files sit directly in blast_db, not the name of a subfolder. Centralised here
+# (was read inline in blast_contigs) with a safe default so a config that omits
+# it still parses. A bare off/no/false would otherwise become core_nt without a
+# word, and on/yes/true a database named "True", so a boolean stops the run
+# (section 0).
 _nt_version_raw = (config.get("parameters", {}) or {}).get("nt_version")
 _stop_on_yaml_bool(
     "parameters.nt_version", _nt_version_raw,
-    "the name of a folder in directories.blast_db, such as core_nt or nt_prok",
+    "the name of a BLAST database in directories.blast_db, such as core_nt or nt_prok",
 )
 NT_VERSION = str(_nt_version_raw or "core_nt").strip()
+
+# Does blast_db hold the database NT_VERSION names? BLAST opens
+# <blast_db>/<nt_version> through one of two files: <nt_version>.nal, the list of
+# volumes of a database split into volumes (NCBI's core_nt is, in about 80 of
+# them), or <nt_version>.nin, the index of a database in one volume. With neither
+# there, blastn stops with "No alias or index file found", but only when the
+# contamination screen starts, which in the modes with reads is after the
+# assembly. The usual cause is a database downloaded into a subfolder
+# (blast_db/core_nt/core_nt.nal) instead of directly into blast_db. So the run
+# stops here instead, before any job, with a message naming both files and the
+# folder. The files are only looked for, not opened, so for a dry run on a
+# computer without the database an empty <nt_version>.nal is enough (the header
+# of config/config_v2_test_examples.yaml shows the stub commands).
+# Takes in: BLASTDB (section 2, already checked to exist and hold nodes.dmp) and
+#           NT_VERSION (just above).
+# Produces: nothing; it stops the run or lets it go on. Start-up code, part of no
+#           rule, so adding or changing it re-runs no step.
+_blast_volume_list = os.path.join(BLASTDB, NT_VERSION + ".nal")
+_blast_one_volume_index = os.path.join(BLASTDB, NT_VERSION + ".nin")
+if not os.path.exists(_blast_volume_list) and not os.path.exists(_blast_one_volume_index):
+    sys.exit(
+        f"[BacFlux] directories.blast_db is '{BLASTDB}', but it holds no BLAST database "
+        f"named '{NT_VERSION}' (parameters.nt_version): neither {NT_VERSION}.nal nor "
+        f"{NT_VERSION}.nin is there. The contamination screen runs BLAST on "
+        f"'{os.path.join(BLASTDB, NT_VERSION)}', so the database files must sit directly "
+        f"in that folder, beside nodes.dmp and names.dmp, not in a subfolder. Move them "
+        f"there, or set parameters.nt_version to the name of the database the folder "
+        f"holds (core_nt or nt_prok)."
+    )
 
 
 # ────────────────── 3b. Mode-capability flags ──────────────────

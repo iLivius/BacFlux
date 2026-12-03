@@ -56,6 +56,7 @@ it, before any job starts.
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | `[BacFlux] directories.platon_db is '/data/db/platon', but it has no 'mps.dmnd'. Point it at the Platon database folder (db/ in Platon's archive) …` |
 | `directories.bakta_db` holding another Bakta database version | `[BacFlux] directories.bakta_db is '/path/to/bakta/db', whose version.json gives database version 5, but the Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs database version 6.x, …` |
 | `directories.gtdbtk_db` holding another GTDB release | `[BacFlux] WARNING directories.gtdbtk_db is '/path/to/release226', whose metadata/metadata.txt names the release 'r226', but the GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for release r232, … The run goes on.` |
+| `directories.blast_db` without the BLAST database that `parameters.nt_version` names | `[BacFlux] directories.blast_db is '/path/to/blast_db', but it holds no BLAST database named 'core_nt' (parameters.nt_version): neither core_nt.nal nor core_nt.nin is there. …` |
 | `directories.antismash_db`, `dbcan_db`; `card_db` in `illumina` and `hybrid`; `vs2_db` or `genomad_db`, whichever `phage.caller` uses; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
 | `directories.checkv_db` | `[BacFlux] directories.checkv_db is '…', but that directory holds 0 CheckV database(s) (looking for */genome_db/checkv_reps.faa).` |
 | `links.dbcan_link`, plus `phix_link`, and `card_link` without `directories.card_db`, in the modes that need them, and `ecofolddb_link` or `directories.ecofolddb_db` with `traits.run: true` | the missing key is named |
@@ -84,6 +85,16 @@ run, because Bakta would stop on it too, at its annotation step. GTDB-Tk's
 other release, or a file whose release cannot be read, prints a `[BacFlux] WARNING`
 and the run goes on. An empty file, as in the dry-run stubs, is not read.
 
+`blast_db` must also hold the BLAST database that `parameters.nt_version` names,
+directly and not in a subfolder (the check just below `NT_VERSION` in
+`00_common.smk`). BLAST opens the database through one of two files:
+`<nt_version>.nal`, the list of volumes of a database split into volumes, as
+`core_nt` is, or `<nt_version>.nin`, the index of a database in one volume. With
+neither in `blast_db`, the run stops. The usual cause is a database downloaded into
+a subfolder, such as `blast_db/core_nt/`: move its files up into `blast_db`, beside
+`nodes.dmp` and `names.dmp`. The files are only looked for, so an empty
+`core_nt.nal`, as in the dry-run stubs, passes.
+
 `ecofolddb_db` gets a second check: every EcoFoldDB entry that the trait profile's
 gene dictionary, `trait_genes_v1.tsv`, uses must be listed in the copy's
 `EcoFoldDB_descriptions.txt`. The copy in
@@ -94,14 +105,15 @@ workflow download that archive.
 
 !!! warning "The check finds the right folder, not a complete database"
 
-    The start-up check looks for one file in each database folder, and reads two of
-    them for the release (Bakta's and GTDB-Tk's, above); it opens no database. A copy
+    The start-up check looks for one file in each database folder, plus the BLAST
+    database's `.nal` or `.nin` file in `blast_db`, and reads two of the database
+    files for the release (Bakta's and GTDB-Tk's, above); it opens no database. A copy
     that is incomplete or damaged passes it, and fails only when Bakta, BLAST,
     eggNOG-mapper, GTDB-Tk or Platon reads it, which
     for some is an hour or more into the run. Platon's failure does not even stop the
     run: the sample's `verified_plasmids.txt` then says that Platon exited with an
-    error, and its plasmid answers are `not_assessed`. The `parameters.nt_version` files inside
-    `blast_db` (the BLAST volumes themselves) are not checked either. What each
+    error, and its plasmid answers are `not_assessed`. The BLAST volumes themselves
+    are not checked either: the `.nal` file that lists them is enough. What each
     database should contain, and which releases fit, is on
     [Reference databases](getting-started/databases.md).
 

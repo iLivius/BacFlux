@@ -157,6 +157,7 @@ the file lists the keys:
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | set; an existing directory; holding a file only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db` (eggNOG), `metadata/metadata.txt` (GTDB-Tk), `mps.dmnd` (Platon) | Stops naming the key and, for a folder without that file, the file it looked for |
 | `directories.bakta_db` | its `version.json` gives database version 6, the version the installed Bakta 1.12.1 needs; an empty file, as in the dry-run stubs, is not read | Stops naming the version it found, or saying why the file cannot be read |
 | `directories.gtdbtk_db` | its `metadata/metadata.txt` names GTDB release `r232`, the release the installed GTDB-Tk 2.7.2 is made for; an empty file is not read | Prints a `[BacFlux] WARNING` naming the release it found, or saying why it cannot be read; the run goes on |
+| `directories.blast_db` | holds the BLAST database that `parameters.nt_version` names, directly and not in a subfolder: `<nt_version>.nal`, the volume list of a database split into volumes such as `core_nt`, or `<nt_version>.nin`, the index of a database in one volume. The file is only looked for, so an empty `core_nt.nal`, as in the dry-run stubs, passes | Stops naming both files and the folder |
 | `directories.checkv_db` | holds exactly one `*/genome_db/checkv_reps.faa` | Stops, and says to give the parent directory |
 | `directories.antismash_db`, `dbcan_db` | a directory, holding a file only that database has | Stops naming the missing probe file |
 | `directories.card_db` | the same check, made only in `illumina` and `hybrid` | Stops naming the missing probe file |
@@ -171,7 +172,7 @@ the file lists the keys:
 | `links.genomad_link` | when `phage.caller` is `genomad`: a `.tar.gz` if set | Stops |
 | `links.ecofolddb_link` | when `traits.run` is true: a `.tar.gz` if set, and set unless `directories.ecofolddb_db` is | Stops |
 | `resources.threads`, `ram_gb`, `runtime_hours` | a whole number, 1 or more | Stops, naming the key and the value |
-| `parameters.nt_version` | a folder name, not a bare `on`/`off` | Stops |
+| `parameters.nt_version` | the name of a BLAST database, such as `core_nt` or `nt_prok`, not a bare `on`/`off` | Stops |
 | `parameters.eggnog.dbmem` | `resources.ram_gb` can hold one job | Stops, and names the number to raise |
 | `parameters.spades_kmers` | `auto`, or odd ascending integers below 128 | Stops, naming the offending value |
 | `parameters.decontamination.mode`, `long_read_mode` | one of `auto`, `include`, `exclude`, `off`; a bare `off` counts as `off` | Stops |
@@ -219,9 +220,11 @@ itself, but only when the annotation step starts. GTDB-Tk's `metadata/metadata.t
 should name release `r232`; any other release prints a `[BacFlux] WARNING`, and the
 run goes on, so a release you chose on purpose still runs. These are the releases
 the installed tools are made for. An empty file, as in the dry-run stubs, is not
-read. No database is opened beyond that, so a copy that is incomplete still fails
-only when its tool runs, and the `parameters.nt_version` files inside `blast_db` are
-not checked. A successful dry run therefore does not prove that every required
+read. `blast_db` must also hold the BLAST database that `parameters.nt_version`
+names, directly and not in a subfolder: BLAST opens it through its
+`<nt_version>.nal` or `<nt_version>.nin` file, and without either the run stops. No
+database is opened beyond that, so a copy that is incomplete still fails only when
+its tool runs. A successful dry run therefore does not prove that every required
 database is usable. The optional `directories.*_db` overrides get the same
 kind of check when they are set, in a run that reads them (`card_db` only in
 `illumina` and `hybrid`, `vs2_db` only when `phage.caller` is `virsorter2`,
@@ -337,7 +340,7 @@ does a path that is not a directory holding the file listed under
 | Key | What it points at |
 |---|---|
 | `bakta_db` | A Bakta database, light or full. Also supplies the AMRFinderPlus database at `amrfinderplus-db/latest/`, which the mobilome module uses. |
-| `blast_db` | The directory holding the NCBI nucleotide database; the subfolder named by `parameters.nt_version` is what the contamination screen blasts against. |
+| `blast_db` | The directory holding the NCBI nucleotide BLAST database that `parameters.nt_version` names, with its files (`core_nt.nal` and the `core_nt.NN.*` volumes, say) directly in it, not in a subfolder, and beside them the taxonomy files `nodes.dmp` and `names.dmp`. The contamination screen blasts against `<blast_db>/<nt_version>`. |
 | `eggnog_db` | The eggNOG-mapper database directory. BacFlux pins eggnog-mapper 2.1.15, which annotates against **eggNOG 5.0**, database release **`emapperdb-5.0.2`**. The version is fixed by the tool rather than chosen by you: `download_eggnog_data.py` builds its URL from `__DB_VERSION__` in the installed release, so the downloader requests the release associated with that tool version. |
 | `gtdbtk_db` | A GTDB-Tk release directory. |
 | `platon_db` | The Platon plasmid database, release **v1.5.0** ([DOI 10.5281/zenodo.4066768](https://doi.org/10.5281/zenodo.4066768), 2020-10-05). It is versioned separately from Platon itself: Platon's documentation lists database v1.5.0 for Platon 1.5.0 and later, including the 1.8 pinned here, so the database number trailing the tool number is expected rather than a sign of drift. |
@@ -518,7 +521,7 @@ parameters:
 
 | Key | What it does | Default | Notes |
 |---|---|---|---|
-| `nt_version` | Which subfolder of `directories.blast_db` the contamination screen blasts against | `core_nt` | `nt_prok` is the prokaryote-only build: smaller and faster, and enough when contaminants are expected to be bacterial. A config omitting the key falls back to `core_nt`. |
+| `nt_version` | The name of the BLAST database in `directories.blast_db` that the contamination screen blasts against: BLAST opens `<blast_db>/<nt_version>`, so the database's files sit directly in `blast_db`, not in a subfolder | `core_nt` | `nt_prok` is the prokaryote-only build: smaller and faster, and enough when contaminants are expected to be bacterial. A config omitting the key falls back to `core_nt`. |
 
 ### eggNOG `--dbmem` `[all modes]` *— optional*
 

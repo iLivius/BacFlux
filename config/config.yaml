@@ -49,7 +49,10 @@ input:
 directories:
   output_dir: ""               # all results are written here (created if absent)
   bakta_db:   ""               # Bakta database (also holds amrfinderplus-db/)
-  blast_db:   ""               # NCBI nucleotide DB dir; the parameters.nt_version subfolder is used
+  blast_db:   ""               # NCBI nucleotide BLAST database folder: the database's files
+                               #   (core_nt.nal and the core_nt.NN.* volumes, or the same for
+                               #   nt_prok) and the taxonomy files nodes.dmp and names.dmp,
+                               #   all side by side, not in a subfolder
   eggnog_db:  ""               # eggNOG-mapper database
   gtdbtk_db:  ""               # GTDB-Tk release database
   platon_db:  ""               # Platon plasmid database
@@ -173,7 +176,11 @@ resources:
 
 # Analysis parameters.
 parameters:
-  nt_version: core_nt          # [all modes] which NCBI blast_db subfolder the contamination screen blasts against. Options: core_nt | nt_prok
+  nt_version: core_nt          # [all modes] name of the NCBI BLAST database in blast_db that
+                               #   the contamination screen blasts against. Its files sit
+                               #   directly in blast_db (core_nt.nal, or core_nt.nin for a
+                               #   database in one volume), not in a subfolder; without either
+                               #   file the run stops at start-up. Options: core_nt | nt_prok
 
   # SPAdes k-mer ladder [illumina, hybrid]. Leave on `auto` unless you have a reason.
   #

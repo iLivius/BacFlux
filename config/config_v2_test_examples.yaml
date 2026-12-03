@@ -26,9 +26,12 @@
 #     platon_db: mps.dmnd). Two of those files are also read, for the release:
 #     bakta_db's version.json must give database version 6 (another stops the
 #     run), and gtdbtk_db's metadata/metadata.txt is compared with GTDB release
-#     r232 (another only warns). An empty file is not read, and the databases
-#     themselves are not opened, so on a computer that does not hold them, empty
-#     stub files pass (commands below).
+#     r232 (another only warns). blast_db must also hold, directly and not in a
+#     subfolder, the BLAST database that parameters.nt_version names:
+#     core_nt.nal for core_nt (or core_nt.nin, for a database in one volume).
+#     An empty file is not read, and the databases themselves are not opened,
+#     so on a computer that does not hold them, empty stub files pass (commands
+#     below).
 #     The OPTIONAL local-database keys (directories.checkv_db, vs2_db,
 #     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way when
 #     they are set, in a run that reads them (card_db only in illumina and
@@ -43,11 +46,12 @@
 #         mkdir -p /tmp/bf/in/nanopore && touch /tmp/bf/in/nanopore/S1_ont.fastq.gz
 #         mkdir -p /tmp/bf/in/contigs  && touch /tmp/bf/in/contigs/S1.fasta
 #         mkdir -p /tmp/bf/db/bakta /tmp/bf/db/NCBI_core_nt /tmp/bf/db/eggnog /tmp/bf/db/gtdbtk/metadata /tmp/bf/db/platon
-#         touch /tmp/bf/db/bakta/version.json /tmp/bf/db/NCBI_core_nt/nodes.dmp /tmp/bf/db/NCBI_core_nt/names.dmp
-#         touch /tmp/bf/db/eggnog/eggnog.db /tmp/bf/db/gtdbtk/metadata/metadata.txt /tmp/bf/db/platon/mps.dmnd
+#         touch /tmp/bf/db/bakta/version.json /tmp/bf/db/eggnog/eggnog.db /tmp/bf/db/gtdbtk/metadata/metadata.txt /tmp/bf/db/platon/mps.dmnd
+#         touch /tmp/bf/db/NCBI_core_nt/core_nt.nal /tmp/bf/db/NCBI_core_nt/nodes.dmp /tmp/bf/db/NCBI_core_nt/names.dmp
 #   then point input.<mode>_dir and the five directories.*_db keys at those real
 #   dirs (nodes.dmp and names.dmp also let the dry run plan the BlobTools step,
-#   which takes both as inputs).
+#   which takes both as inputs; the empty core_nt.nal stands in for the BLAST
+#   database that parameters.nt_version: core_nt names).
 #
 # None of the blocks sets `phage:` or `mobilome:`, so every dry run below uses
 # the defaults: VirSorter2 as the virus caller, and the mobilome module off.

@@ -340,8 +340,9 @@ rule blast_contigs:
     output:
         blast = BLASTOUT,
     params:
-        # BLASTDB env var points at the directory (so the taxonomy .dmp files and
-        # the taxid mapping are found); -db points at the versioned subfolder.
+        # The BLASTDB variable names the directory, where BLAST also finds
+        # taxdb.btd/.bti for the taxon names in its table; -db names the database
+        # inside it, <blast_db>/<nt_version>, whose files sit directly in blast_db.
         dir = BLASTDB,
         db = os.path.join(BLASTDB, NT_VERSION),
     conda:

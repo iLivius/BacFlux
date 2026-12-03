@@ -82,6 +82,9 @@ Note the archives are `.tar.xz` (hence `-xJf`), not `.tar.gz` as in earlier rele
 ### NCBI core nt
 
 ```bash
+# Run all of this inside the folder you give as directories.blast_db: each command
+# writes its files into the current folder, and they must all end up side by side.
+
 # NCBI's own downloader. It ships with BLAST+, so it is already in the blast
 # environment; --decompress unpacks each volume as it arrives, and every transfer
 # is checked against the .md5 NCBI publishes beside it.
@@ -102,8 +105,14 @@ wget -c 'https://ftp.ncbi.nlm.nih.gov/blast/db/taxdb.tar.gz'       && tar -zxf t
     October 2026), so recipes built on it fail.
 
 `nodes.dmp` and `names.dmp` **must** sit in the same directory as the BLAST volumes.
-`parameters.nt_version` chooses which subfolder is searched: `core_nt` (default) or
-`nt_prok`.
+`parameters.nt_version` names the BLAST database in that directory that the
+contamination screen searches: `core_nt` (default) or `nt_prok`. BLAST opens
+`<blast_db>/<nt_version>` through the database's `.nal` file, the list of its
+volumes (`core_nt.nal` for `core_nt`), or through its `.nin` file when the database
+is in one volume. So the database's files must sit directly in
+`directories.blast_db`, where the commands above leave them: moved into a subfolder
+such as `blast_db/core_nt/`, they are not found, and the run stops at start-up
+naming the folder and the two files it looked for.
 
 ### eggNOG
 
@@ -293,9 +302,11 @@ database stops it with the key's name. Two of those files are also read, for the
 release: a Bakta `version.json` that gives a database version other than 6 stops the
 run, and a GTDB-Tk `metadata/metadata.txt` that names a release other than R232
 prints a `[BacFlux] WARNING`, after which the run goes on. An empty file, as in the
-dry-run stubs, is not read. The databases themselves are not opened, so a copy that is
-incomplete surfaces only when its tool runs. A dry run that reaches the job table means
-the plan is sound, not that every database is complete.
+dry-run stubs, is not read. `blast_db` must also hold, directly, the BLAST database
+that `parameters.nt_version` names: its `.nal` file, or its `.nin` file for a
+database in one volume, or the run stops. The databases themselves are not opened,
+so a copy that is incomplete surfaces only when its tool runs. A dry run that reaches
+the job table means the plan is sound, not that every database is complete.
 
 **Disk.** The five databases under [The five you download](#the-five-you-download)
 take about 530 GB with the full Bakta database and about 450 GB with the light one,

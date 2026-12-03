@@ -283,8 +283,10 @@ flowchart TD
 
 BLAST+ searches the draft contigs against the NCBI nucleotide database with
 `megablast`. The output contains the matching taxonomy IDs, alignment statistics
-and subject titles. `parameters.nt_version` selects the database subdirectory,
-`core_nt` or `nt_prok`.
+and subject titles. `parameters.nt_version` names the BLAST database inside
+`directories.blast_db`, `core_nt` or `nt_prok`. Its files sit directly in that
+folder, not in a subfolder; without its `.nal` or `.nin` file there, the run stops
+at start-up.
 
 ```yaml
 parameters:

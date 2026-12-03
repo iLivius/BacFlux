@@ -50,6 +50,10 @@ database of another release than r232, or one whose release cannot be read, only
 prints a [BacFlux] WARNING, and the dry run still succeeds. Empty probe files, like
 the stubs every other test uses, are not read.
 
+The BLAST database is looked for too: directories.blast_db must hold, directly and
+not in a subfolder, the .nal or .nin file of the database parameters.nt_version
+names, or the run stops with a [BacFlux] message naming both files and the folder.
+
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
 mode and Filtlong reads the trimmed reads; a bare off means off and Filtlong reads
@@ -147,9 +151,12 @@ def make_required_database_stubs(db_dir):
     """Stub copies of the five required databases, under db_dir; returns {key: folder}.
 
     Each folder holds an empty copy of the file the start-up check looks for, so the
-    check passes without a real database. blast_db also gets names.dmp: rule
-    blob_json takes nodes.dmp and names.dmp as inputs, so a dry run that plans the
-    whole workflow needs both. Also used by test_final_report_integration.py."""
+    check passes without a real database. blast_db gets two more empty files:
+    names.dmp, because rule blob_json takes nodes.dmp and names.dmp as inputs, so a
+    dry run that plans the whole workflow needs both; and core_nt.nal, because the
+    start-up code looks for the .nal (or .nin) file of the BLAST database that
+    parameters.nt_version names, core_nt in the template. Also used by
+    test_final_report_integration.py."""
     folders = {}
     for key, probe in REQUIRED_DATABASE_PROBES.items():
         folder = os.path.join(db_dir, key)
@@ -157,6 +164,7 @@ def make_required_database_stubs(db_dir):
         open(os.path.join(folder, probe), "w").close()
         folders[key] = folder
     open(os.path.join(folders["blast_db"], "names.dmp"), "w").close()
+    open(os.path.join(folders["blast_db"], "core_nt.nal"), "w").close()
     return folders
 
 
@@ -206,7 +214,8 @@ class TestConfigYamlBooleans(unittest.TestCase):
         open(os.path.join(nanopore_dir, "SAMPLE1_ont.fastq.gz"), "w").close()
 
         # The five required databases are checked while the workflow is read: each
-        # must be an existing folder holding the one file the check looks for.
+        # must be an existing folder holding the one file the check looks for, and
+        # blast_db must also hold the .nal file of the BLAST database core_nt.
         # Empty stub files pass that check (make_required_database_stubs, above).
         db_dir = os.path.join(root, "db")
         cls.database_folders = make_required_database_stubs(db_dir)
@@ -588,6 +597,60 @@ class TestConfigYamlBooleans(unittest.TestCase):
                               f"its metadata/metadata.txt", output)
                 self.assertIn(fragment, output)
                 self.assertNotIn("Traceback", output, output[-3000:])
+
+    # ── The BLAST database that parameters.nt_version names ──
+    # The contamination screen runs BLAST on <blast_db>/<nt_version>, and BLAST
+    # opens that database through <nt_version>.nal, the list of volumes of a
+    # database split into volumes (as NCBI's core_nt is), or <nt_version>.nin, the
+    # index of a database in one volume. The start-up code (00_common.smk, just
+    # below where NT_VERSION is set) stops the run when blast_db holds neither, so
+    # a database downloaded into a subfolder is caught before any job, not when
+    # BLAST runs after the assembly. The class's own blast_db stub holds an empty
+    # core_nt.nal (make_required_database_stubs), which is enough: the file is only
+    # looked for, never opened.
+
+    def blast_stub(self, name, files):
+        """A stub folder for directories.blast_db, named after `name`; returns it.
+
+        It holds the two taxonomy files every blast_db needs (nodes.dmp, the probe
+        file, and names.dmp, an input of rule blob_json) and the empty `files`,
+        written relative to the folder. A path with a folder in it, such as
+        core_nt/core_nt.nal, builds that subfolder."""
+        folder = os.path.join(self.tmp.name, f"blast_{name}")
+        for relative_path in ("nodes.dmp", "names.dmp", *files):
+            path = os.path.join(folder, relative_path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+        return folder
+
+    def test_a_blast_db_without_the_nt_version_database_stops(self):
+        # Three ways to get it wrong: no database at all; the database downloaded
+        # into a subfolder named after it, the usual mistake; and a folder holding
+        # another database than the one parameters.nt_version names.
+        cases = (
+            ("no_database", (), "core_nt"),
+            ("in_a_subfolder", (os.path.join("core_nt", "core_nt.nal"),), "core_nt"),
+            ("another_database", ("core_nt.nal",), "nt_prok"),
+        )
+        for name, files, nt_version in cases:
+            with self.subTest(case=name):
+                blast_db = self.blast_stub(name, files)
+                self.assert_stops(
+                    {"directories.blast_db": blast_db, "parameters.nt_version": nt_version},
+                    None,
+                    f"[BacFlux] directories.blast_db is '{blast_db}', but it holds no "
+                    f"BLAST database named '{nt_version}'",
+                    f"neither {nt_version}.nal nor {nt_version}.nin is there",
+                    "not in a subfolder",
+                )
+
+    def test_a_blast_database_in_one_volume_is_accepted(self):
+        # A database small enough for one volume has no .nal file, only the
+        # volume's own index, <name>.nin, and BLAST opens it through that.
+        blast_db = self.blast_stub("one_volume", ("core_nt.nin",))
+        status, output = self.dry_run({"directories.blast_db": blast_db})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertNotIn("holds no BLAST database", output)
 
     # ── What must still parse ──
 

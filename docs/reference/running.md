@@ -77,6 +77,7 @@ execution, model downloads or the contents of every database:
 | `directories.output_dir`, or one of the five databases you provide, missing or empty | `_required_directory_setting()` |
 | one of those five databases that is not a directory, or holds something other than that database | `_required_database_dir()` |
 | a Bakta database whose `version.json` gives another database version than 6, or cannot be read | `_bakta_db_release_problem()` |
+| a `directories.blast_db` without the `.nal` or `.nin` file of the BLAST database that `parameters.nt_version` names | just below where `NT_VERSION` is set |
 | an optional `directories.*` database path that is not a directory, or holds something other than that database, in a run that reads it | `_resolve_optional_db_dir()` |
 | an on/off key, such as `mobilome.run`, written as something other than an on/off value | `_config_bool()` |
 | `resources.threads`, `ram_gb` or `runtime_hours` that is not a whole number of 1 or more | `_whole_number()` |
