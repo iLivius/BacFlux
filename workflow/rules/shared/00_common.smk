@@ -2447,8 +2447,14 @@ def _decontam_settings(default_mode):
     settings["exclude_genera"] = _as_decontam_text(settings.get("exclude_genera", ""))
     settings["exclude_genera_file"] = _as_decontam_text(settings.get("exclude_genera_file", ""))
     settings["sample_overrides"] = _as_decontam_text(settings.get("sample_overrides", ""))
+
+    # discard_no_hit: what happens to contigs BLAST could not place in nt. A
+    # config that leaves the key out (or blank) gets true, the value the template
+    # ships, so those contigs are removed unless the user writes false. The same
+    # holds for a config with no decontamination block at all, and for a pre-v2
+    # config translated above.
     settings["discard_no_hit"] = str(_config_bool(
-        "parameters.decontamination.discard_no_hit", settings.get("discard_no_hit"), False
+        "parameters.decontamination.discard_no_hit", settings.get("discard_no_hit"), True
     )).lower()
     return settings
 

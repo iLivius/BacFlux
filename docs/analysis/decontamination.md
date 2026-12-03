@@ -69,8 +69,8 @@ policy.** These are separate settings.
 | `exclude` | Remove contigs assigned to the listed genera; matching is exact | Specific contaminant genera are known |
 | `off` | Retain all contigs and still write the audit files | Inspect assignments without removing sequence, or investigate possible over-filtering |
 
-With `discard_no_hit: true`, contigs without a genus assignment are removed before
-the `auto`, `include` or `exclude` policy is applied. They are also excluded from
+With `discard_no_hit: true`, the default, contigs without a genus assignment are
+removed before the `auto`, `include` or `exclude` policy is applied. They are also excluded from
 the dominant-genus calculation in `auto` mode. The `off` policy retains all
 contigs, including unclassified ones.
 
@@ -84,11 +84,6 @@ hold the largest share, `no-hit` is selected, every classified contig is removed
 `discard_no_hit: false` with `exclude`, or use `off`. An unclassified contig may be
 sequence with no close relative in `nt`, such as a small plasmid, rather than
 contamination.
-
-!!! warning "Keep `discard_no_hit` explicit"
-
-    The supplied configuration sets `discard_no_hit: true`. Omitting the key
-    entirely resolves to `false`, so deleting it changes the behaviour.
 
 ### How `auto` picks the genus
 

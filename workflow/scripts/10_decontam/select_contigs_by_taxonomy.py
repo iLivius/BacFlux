@@ -643,10 +643,13 @@ def main():
     # from parameters.decontamination.
     #
     # The seven optional flags use nargs="?" with a const value (empty string, or
-    # "false" for --discard-no-hit): an unset YAML key reaches the shell as an
+    # "true" for --discard-no-hit): an unset YAML key reaches the shell as an
     # empty word, and without const argparse would stop the run with "expected one
     # argument" instead of reading it as "not configured". This is why leaving
-    # include_genera blank in the config is safe.
+    # include_genera blank in the config is safe. --discard-no-hit left out, or
+    # given empty, means true: the same as leaving discard_no_hit out of the config
+    # (_decontam_settings() in shared/00_common.smk), so the script run by hand
+    # behaves like the workflow.
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bestscore", required=True)
     parser.add_argument("--contigs", required=True)
@@ -658,7 +661,7 @@ def main():
     parser.add_argument("--exclude-genera", nargs="?", const="", default="")
     parser.add_argument("--exclude-genera-file", nargs="?", const="", default="")
     parser.add_argument("--sample-overrides", nargs="?", const="", default="")
-    parser.add_argument("--discard-no-hit", nargs="?", const="false", default="false")
+    parser.add_argument("--discard-no-hit", nargs="?", const="true", default="true")
     parser.add_argument("--output-list", required=True)
     parser.add_argument("--output-fasta", required=True)
     parser.add_argument("--composition", required=True)
@@ -683,7 +686,7 @@ def main():
     include.extend(read_include_by_sample(args.include_genera_by_sample, args.sample))
     exclude = split_genera(args.exclude_genera)
     exclude.extend(read_lines_file(args.exclude_genera_file))
-    discard_no_hit = parse_bool(args.discard_no_hit, default=False)
+    discard_no_hit = parse_bool(args.discard_no_hit, default=True)
 
     # Then let this sample's override row REPLACE what it names, and only that.
     # A blank cell falls through and the run-wide value stands — which is how one

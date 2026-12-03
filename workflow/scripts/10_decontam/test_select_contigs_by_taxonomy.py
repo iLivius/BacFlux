@@ -194,6 +194,17 @@ class TestSelectorRun(unittest.TestCase):
         self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
         self.assertFalse(os.path.exists(out["kept_genus"]))
 
+    def test_unplaced_contigs_go_when_discard_no_hit_is_not_given(self):
+        # Without --discard-no-hit the script removes contigs BLAST could not
+        # place, as the workflow does when the config leaves discard_no_hit out.
+        # Shown in exclude mode, the one policy that would keep such a contig
+        # with --discard-no-hit false.
+        contigs = dict(CONTIGS, small_1=("no-hit", 50))
+        out = run_selector(self.folder, contigs, ["--mode", "exclude", "--exclude-genera", "GenusZ"])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertIn("small_1\tno-hit\tremove\tdiscarded_no_hit", read_text(out["decisions"]))
+        self.assertNotIn("small_1", read_text(out["list"]).split())
+
 
 # ── The hybrid second screen: --check-only ───────────────────────────────────
 # Rule screen_final_contigs runs the selector as a check on the delivered genome.

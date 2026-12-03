@@ -479,6 +479,31 @@ class TestConfigYamlBooleans(unittest.TestCase):
         self.assertEqual(status, 0, output[-3000:])
         self.assertIn("Decontamination mode: off", output)
 
+    def test_discard_no_hit_left_out_is_true(self):
+        # A config that leaves discard_no_hit out gets true, the value the template
+        # ships. Checked twice: with the key missing from the decontamination
+        # block, and with no block at all. Run in hybrid, where the selector is
+        # called twice (the first screen, and the second screen with --check-only):
+        # the start-up line must say true, and -p, which prints the shell command
+        # of every job, must show both calls given --discard-no-hit true.
+        variants = {
+            "key left out": {"mode": "auto", "auto_vote": "bp"},
+            "no decontamination block": None,
+        }
+        for label, block in variants.items():
+            with self.subTest(variant=label):
+                status, output = self.dry_run(
+                    {"mode": "hybrid", "parameters.decontamination": block},
+                    extra_args=["-p"],
+                )
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn("discard_no_hit=true)", output)
+                selector_calls = [line for line in output.splitlines()
+                                  if "--discard-no-hit" in line]
+                self.assertEqual(len(selector_calls), 2, output[-3000:])
+                for call in selector_calls:
+                    self.assertIn("--discard-no-hit true", call)
+
     def test_blank_long_read_mode_gets_its_default_off_like_a_blank_mode(self):
         # A blank long_read_mode (nothing after the colon, which YAML reads as "no
         # value") or an empty "" names no policy, so it gets the default, off, just
