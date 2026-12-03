@@ -115,11 +115,14 @@ before applying genus aliases.
 
 Contigs labelled `no-hit` never take part in the calculation, whatever
 `discard_no_hit` says: an unclassified contig names no organism, so it cannot be
-the genus `auto` keeps. When unclassified contigs hold the largest share, the
-classified genus with the largest share is selected. When every contig is
-unclassified, there is no genus to select: every contig is removed (reason
-`auto_no_genus`, or `discarded_no_hit`) and the run stops. For such a sample use
-`off`, or `exclude` with `discard_no_hit: false`.
+the genus `auto` keeps. When unclassified contigs hold more than the genus `auto`
+keeps, that genus is still selected and the unclassified contigs are removed, and
+the log warns about it (`WARNING: contigs BLAST could not place hold more of this
+assembly than …`): they may be most of the organism, for example a genome with few
+close relatives in `nt`. When every contig is unclassified, there is no genus to
+select: every contig is removed (reason `auto_no_genus`, or `discarded_no_hit`) and
+the run stops. For such a sample use `off`, or `exclude` with
+`discard_no_hit: false`.
 
 The log records the measure and selected genus, for example
 `Auto vote by bp: kept genus GenusA.` The composition report records both measures

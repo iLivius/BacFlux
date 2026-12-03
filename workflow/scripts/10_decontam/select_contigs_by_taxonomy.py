@@ -72,6 +72,8 @@ assembly.
 
 Contigs BLAST could not place ("no-hit") never vote, whatever discard_no_hit
 says: they name no organism, so they can never be the genus auto mode keeps.
+When together they outweigh the kept genus, warn_if_unplaced_outweigh_kept_genus()
+says so in the log, because they may then be most of the organism.
 
 BLAST can also spread ONE organism across several related genus names when the
 isolate is thinly represented in nt, and either vote then keeps only part of it.
@@ -643,6 +645,61 @@ def warn_if_selection_looks_wrong(bp_by_genus, total_bp, removed_bp,
         )
 
 
+def warn_if_unplaced_outweigh_kept_genus(votes, auto_genus, auto_vote,
+                                         decisions_name="contig_taxonomy_decisions.tsv",
+                                         check_only=False):
+    """Print a warning when contigs BLAST could not place hold more of the vote
+    than the genus auto mode keeps.
+
+    Why this exists. Unplaced contigs ("no-hit") never win the auto vote
+    (choose_auto_genus), so auto mode removes them even when, together, they
+    outweigh the genus it keeps. Usually they are short scraps of contamination
+    or low-coverage sequence. But a genome with few close relatives in nt can be
+    largely unplaced, and auto mode then keeps the small placed part of the
+    organism and removes the rest. The warning names that case, so a human can
+    check it before trusting the assembly. Purely advisory: no decision depends
+    on it.
+
+    Input:  votes, the number per genus the vote used (base pairs or contigs,
+            as auto_vote says); auto_genus, the genus the vote kept (None when
+            no contig was placed: the run then stops anyway, so nothing is
+            printed); auto_vote, for the message; the name of the decisions file
+            to point the reader at; and whether this run is only a check
+            (--check-only), in which case nothing is actually removed.
+    Output: nothing; prints to stdout, which the Snakemake rule captures into
+            its log, like the warnings above.
+    """
+    if not auto_genus:
+        return
+
+    # Add up the vote of every unplaced label (is_no_hit accepts variants of
+    # "no-hit"), and compare it with the vote of the kept genus, measured the
+    # same way. The vote is taken before genus aliases are applied, so the
+    # comparison is too.
+    unplaced_vote = 0
+    for genus, vote in votes.items():
+        if is_no_hit(genus):
+            unplaced_vote += vote
+    kept_vote = votes.get(auto_genus, 0)
+    if unplaced_vote <= kept_vote:
+        return
+
+    total_vote = sum(votes.values())
+    if check_only:
+        what_happens = "This check marks them remove"
+    else:
+        what_happens = "They are removed"
+    print(
+        f"WARNING: contigs BLAST could not place hold more of this assembly than "
+        f"{auto_genus}, the genus auto mode keeps (share by {auto_vote}: no-hit "
+        f"{unplaced_vote / total_vote:.2f}, {auto_genus} {kept_vote / total_vote:.2f}). "
+        f"{what_happens}, because unplaced contigs never win the vote. If they are "
+        "this isolate's genome (one with few close relatives in nt), keep them with "
+        "mode: off, or with mode: exclude and discard_no_hit: false. Check "
+        f"{decisions_name} before trusting this assembly."
+    )
+
+
 # ── Apply the policy and write the four output files ─────────────────────────
 
 def main():
@@ -780,6 +837,14 @@ def main():
     # before the run moves on. Purely advisory: no decision above depends on it.
     warn_if_selection_looks_wrong(bp_by_genus, total_bp, removed_bp,
                                   os.path.basename(args.decisions), args.check_only)
+
+    # In auto mode, also announce unplaced contigs that outweigh the kept genus:
+    # they never win the vote, so they go even when they may be most of the
+    # organism. Advisory as well.
+    if mode == "auto":
+        warn_if_unplaced_outweigh_kept_genus(votes, auto_genus, args.auto_vote,
+                                             os.path.basename(args.decisions),
+                                             args.check_only)
 
     # The genus Bakta is given as the organism name: the kept genus that wins
     # the same vote, counted over the kept contigs only. One line, or an empty

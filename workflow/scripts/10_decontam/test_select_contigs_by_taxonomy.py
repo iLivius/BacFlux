@@ -231,6 +231,26 @@ class TestSelectorRun(unittest.TestCase):
         self.assertIn("No contigs were kept", out["process"].stderr)
         self.assertIn("contig_1\tno-hit\tremove\tauto_no_genus", read_text(out["decisions"]))
 
+    def test_unplaced_contigs_outweighing_the_kept_genus_are_announced(self):
+        # 6,000 bp unplaced against 5,000 bp of GenusK, the genus auto keeps: the
+        # log warns, with discard_no_hit true or false, since the unplaced contigs
+        # go either way.
+        contigs = dict(CONTIGS, unplaced_1=("no-hit", 3000), unplaced_2=("no-hit", 3000))
+        for discard in ("true", "false"):
+            with self.subTest(discard_no_hit=discard):
+                out = run_selector(self.folder, contigs, ["--mode", "auto", "--discard-no-hit", discard])
+                self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+                self.assertIn("WARNING: contigs BLAST could not place hold more of this assembly "
+                              "than GenusK", out["process"].stdout)
+                self.assertIn("share by bp: no-hit 0.53, GenusK 0.44", out["process"].stdout)
+
+    def test_a_few_unplaced_contigs_are_not_announced(self):
+        # 50 bp unplaced against 5,000 bp of GenusK: the usual case, no warning.
+        contigs = dict(CONTIGS, small_1=("no-hit", 50))
+        out = run_selector(self.folder, contigs, ["--mode", "auto"])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertNotIn("could not place hold more", out["process"].stdout)
+
 
 # ── The hybrid second screen: --check-only ───────────────────────────────────
 # Rule screen_final_contigs runs the selector as a check on the delivered genome.
