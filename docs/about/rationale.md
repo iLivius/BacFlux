@@ -152,7 +152,7 @@ model check, the replicon table, CARD reporting, plasmid concordance and the mob
 helpers — are plain Python and are tested without Snakemake:
 
 ```bash
-pytest workflow/scripts        # three tests skip unless BACFLUX_TEST_* variables name real GTDB files
+pytest workflow/scripts        # five tests skip unless given real GTDB files, XlsxWriter or BacFlux's MultiQC
 ```
 
 ## What the merge did not change

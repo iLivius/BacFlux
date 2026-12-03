@@ -156,8 +156,23 @@ add it first:
 
 ```bash
 conda install -n snakemake -c conda-forge pytest
-pytest workflow/scripts miscellaneous -q    # three tests skip unless BACFLUX_TEST_* variables name real GTDB files
+pytest workflow/scripts miscellaneous -q    # five tests are reported as skipped; see below
 ```
+
+Five tests are skipped by design, because each needs something the launcher
+environment does not have:
+
+- three check BacFlux's choice of AMRFinderPlus organism against real GTDB data,
+  and run only when environment variables name the files:
+  `BACFLUX_TEST_GTDBTK_SUMMARY`, `BACFLUX_TEST_GTDBTK_SAMPLE` and
+  `BACFLUX_TEST_GTDBTK_GENUS` for a GTDB-Tk summary table from a real run, and
+  `BACFLUX_TEST_GTDB_TAXONOMY` for the taxonomy table of the GTDB release;
+- one writes a real AMR workbook file and needs XlsxWriter, which is in the
+  workbook rules' own environment (`workflow/envs/report.yaml`), not in the
+  launcher environment;
+- one builds a MultiQC report from the trait summary with the MultiQC version
+  BacFlux installs for its report (`workflow/envs/multiqc.yaml`), and runs only
+  when `BACFLUX_TEST_MULTIQC` names that MultiQC program.
 
 `miscellaneous/` holds the workflow's own guard tests. They read the rule files and
 check, for example, that every helper rule names its Python environment and that
