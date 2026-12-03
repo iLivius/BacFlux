@@ -79,7 +79,8 @@ The genus is organism metadata only: Bakta's gene calls and annotations do not d
 it, so a wrong genus mislabels the files and changes no result. Compare it with the
 GTDB-Tk classification in `03.taxonomy` before submitting the annotation. When no kept
 contig has a genus, the file is empty and Bakta runs without one. That happens only when
-every kept contig is unplaced, which needs `discard_no_hit: false` or `mode: off`.
+every kept contig is unplaced, which needs `mode: off`, or `mode: exclude` with
+`discard_no_hit: false`.
 
 The first line of `logs/annotation_{sample}.log` records the genus used, as
 `Annotating {sample} as genus: X`, or says that there was none.

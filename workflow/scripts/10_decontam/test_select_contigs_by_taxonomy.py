@@ -7,7 +7,9 @@ contaminant before anything else runs. These tests cover the parts that pick a
 genus:
 
   * the auto vote, on base pairs (auto_vote: bp, the default) and on contig
-    counts (auto_vote: contigs);
+    counts (auto_vote: contigs), in which contigs BLAST could not place
+    ("no-hit") never take part, whatever discard_no_hit says;
+  * what happens to unplaced contigs when discard_no_hit is not given;
   * the genus written to the kept-genus file, which Bakta receives as the
     organism name;
   * the composition report's line shape;
@@ -110,22 +112,22 @@ class TestChooseAutoGenus(unittest.TestCase):
 
     def test_largest_vote_wins(self):
         # The same function serves both votes; only the numbers differ.
-        self.assertEqual(sel.choose_auto_genus({"GenusK": 5000, "GenusE": 300}, True), "GenusK")
-        self.assertEqual(sel.choose_auto_genus({"GenusK": 1, "GenusE": 3}, True), "GenusE")
+        self.assertEqual(sel.choose_auto_genus({"GenusK": 5000, "GenusE": 300}), "GenusK")
+        self.assertEqual(sel.choose_auto_genus({"GenusK": 1, "GenusE": 3}), "GenusE")
 
     def test_exact_tie_goes_to_the_alphabetically_first_genus(self):
         # Ties are broken by name only so that the same input always gives the
         # same answer.
-        self.assertEqual(sel.choose_auto_genus({"Zeta": 10, "Alpha": 10}, True), "Alpha")
+        self.assertEqual(sel.choose_auto_genus({"Zeta": 10, "Alpha": 10}), "Alpha")
 
-    def test_no_hit_cannot_win_when_discarded(self):
+    def test_no_hit_never_wins(self):
+        # Unplaced contigs never vote, however much of the assembly they hold.
         votes = {"no-hit": 9000, "GenusK": 10}
-        self.assertEqual(sel.choose_auto_genus(votes, discard_no_hit=True), "GenusK")
-        self.assertEqual(sel.choose_auto_genus(votes, discard_no_hit=False), "no-hit")
+        self.assertEqual(sel.choose_auto_genus(votes), "GenusK")
 
     def test_nothing_to_vote_for(self):
-        self.assertIsNone(sel.choose_auto_genus({}, True))
-        self.assertIsNone(sel.choose_auto_genus({"no-hit": 5}, True))
+        self.assertIsNone(sel.choose_auto_genus({}))
+        self.assertIsNone(sel.choose_auto_genus({"no-hit": 5}))
 
 
 class TestChooseLabelGenus(unittest.TestCase):
@@ -204,6 +206,30 @@ class TestSelectorRun(unittest.TestCase):
         self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
         self.assertIn("small_1\tno-hit\tremove\tdiscarded_no_hit", read_text(out["decisions"]))
         self.assertNotIn("small_1", read_text(out["list"]).split())
+
+    def test_unplaced_contigs_never_win_the_vote_even_with_discard_no_hit_false(self):
+        # The unplaced contigs hold most of the assembly (6,000 of 11,300 bp), and
+        # with discard_no_hit false they are judged by the policy like any other
+        # contig. They still cannot win the vote: GenusK, the largest placed
+        # genus, is kept, names the genome, and the unplaced contigs are removed
+        # because they are not GenusK.
+        contigs = dict(CONTIGS, unplaced_1=("no-hit", 3000), unplaced_2=("no-hit", 3000))
+        out = run_selector(self.folder, contigs, ["--mode", "auto", "--discard-no-hit", "false",
+                                                  "--kept-genus", os.path.join(self.folder, "kept_genus.txt")])
+        self.assertEqual(out["process"].returncode, 0, out["process"].stderr)
+        self.assertEqual(read_text(out["list"]).split(), ["chrom_1"])
+        self.assertIn("unplaced_1\tno-hit\tremove\tnot_auto_genus:GenusK", read_text(out["decisions"]))
+        self.assertEqual(read_text(out["kept_genus"]), "GenusK\n")
+
+    def test_auto_stops_when_no_contig_is_placed(self):
+        # With every contig unplaced there is no genus to vote for: auto keeps
+        # nothing (reason auto_no_genus), and the script stops rather than hand an
+        # empty assembly to the steps after it.
+        unplaced = {"contig_1": ("no-hit", 500), "contig_2": ("no-hit", 400)}
+        out = run_selector(self.folder, unplaced, ["--mode", "auto", "--discard-no-hit", "false"])
+        self.assertNotEqual(out["process"].returncode, 0)
+        self.assertIn("No contigs were kept", out["process"].stderr)
+        self.assertIn("contig_1\tno-hit\tremove\tauto_no_genus", read_text(out["decisions"]))
 
 
 # ── The hybrid second screen: --check-only ───────────────────────────────────

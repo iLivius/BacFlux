@@ -364,7 +364,9 @@ parameters:
                                #   first is kept, so the answer never changes
                                #   between runs. The genus Bakta writes as the
                                #   organism name is counted the same way, over the
-                               #   kept contigs.
+                               #   kept contigs. Contigs BLAST could not place
+                               #   ("no-hit") never vote, whatever discard_no_hit
+                               #   says.
     discard_no_hit: true       # true (default): discard contigs with no taxonomic hit
     long_read_mode: off        # [hybrid] Options: off (default) | auto | include | exclude
                                #   A SECOND screen, of the genome hybrid actually

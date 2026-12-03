@@ -70,20 +70,20 @@ policy.** These are separate settings.
 | `off` | Retain all contigs and still write the audit files | Inspect assignments without removing sequence, or investigate possible over-filtering |
 
 With `discard_no_hit: true`, the default, contigs without a genus assignment are
-removed before the `auto`, `include` or `exclude` policy is applied. They are also excluded from
-the dominant-genus calculation in `auto` mode. The `off` policy retains all
-contigs, including unclassified ones.
+removed before the `auto`, `include` or `exclude` policy is applied (reason
+`discarded_no_hit`). The `off` policy retains all contigs, including unclassified
+ones.
 
 With `discard_no_hit: false`, unclassified contigs keep the label `no-hit` and are
 judged by the active policy like any other assignment. `exclude` retains them
 (reason `not_excluded_genus`); `auto` and `include` remove them
 (`not_auto_genus:<genus>`, `not_included_genus`), because `no-hit` matches no genus
-or alias. In `auto`, `no-hit` also takes part in the vote: if unclassified contigs
-hold the largest share, `no-hit` is selected, every classified contig is removed and
-`{sample}_kept_genus.txt` is empty. To retain unclassified contigs, combine
-`discard_no_hit: false` with `exclude`, or use `off`. An unclassified contig may be
-sequence with no close relative in `nt`, such as a small plasmid, rather than
-contamination.
+or alias. To retain unclassified contigs, combine `discard_no_hit: false` with
+`exclude`, or use `off`. An unclassified contig may be sequence with no close
+relative in `nt`, such as a small plasmid, rather than contamination.
+
+Whatever `discard_no_hit` says, `no-hit` never takes part in the `auto` vote
+described next.
 
 ### How `auto` picks the genus
 
@@ -111,8 +111,15 @@ setting can remove genuine plasmids assigned to a different genus; see
 [plasmid retention](#route-1-bestsum-follows-database-composition-not-biology).
 
 An exact tie is resolved alphabetically by genus name. The calculation is made
-before applying genus aliases. With `discard_no_hit: true`, `no-hit` does not
-participate in the calculation.
+before applying genus aliases.
+
+Contigs labelled `no-hit` never take part in the calculation, whatever
+`discard_no_hit` says: an unclassified contig names no organism, so it cannot be
+the genus `auto` keeps. When unclassified contigs hold the largest share, the
+classified genus with the largest share is selected. When every contig is
+unclassified, there is no genus to select: every contig is removed (reason
+`auto_no_genus`, or `discarded_no_hit`) and the run stops. For such a sample use
+`off`, or `exclude` with `discard_no_hit: false`.
 
 The log records the measure and selected genus, for example
 `Auto vote by bp: kept genus GenusA.` The composition report records both measures

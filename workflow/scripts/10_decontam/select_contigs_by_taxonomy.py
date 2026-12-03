@@ -70,6 +70,9 @@ that BLAST assigns to a different genus would outnumber the chromosome in a
 contig count. Counting base pairs keeps the genus that holds most of the
 assembly.
 
+Contigs BLAST could not place ("no-hit") never vote, whatever discard_no_hit
+says: they name no organism, so they can never be the genus auto mode keeps.
+
 BLAST can also spread ONE organism across several related genus names when the
 isolate is thinly represented in nt, and either vote then keeps only part of it.
 The aliases fold the commonest of these splits back into one target, and the two
@@ -410,26 +413,30 @@ def is_no_hit(genus):
     return "no-hit" in normalize_genus(genus)
 
 
-def choose_auto_genus(votes, discard_no_hit):
+def choose_auto_genus(votes):
     """Pick the genus auto mode keeps: the one with the largest vote.
 
     votes maps each genus to one number: the total length of its contigs in base
     pairs (auto_vote: bp, the default) or its number of contigs (auto_vote:
     contigs). main() builds both from the BlobTools table and the FASTA.
 
-    With discard_no_hit true, "no-hit" is dropped from the vote so unclassified
-    contigs can never become the target.
+    "no-hit", the label of contigs BLAST could not place, never takes part in the
+    vote, whatever discard_no_hit says: an unplaced contig names no organism, so
+    it can never be the genus auto mode keeps. Even when unplaced contigs hold
+    most of the assembly, the genus with the largest vote among the placed
+    contigs wins.
 
     When two genera have exactly the same vote, the one first in alphabetical
     order wins, so the same input always gives the same answer. With base-pair
     votes an exact tie practically never happens.
 
-    Returns None when there is no genus left to vote for.
+    Returns None when there is no genus left to vote for, i.e. when every contig
+    is no-hit. Auto mode then keeps nothing (reason auto_no_genus).
     """
     candidates = [
         (genus, vote)
         for genus, vote in votes.items()
-        if not discard_no_hit or not is_no_hit(genus)
+        if not is_no_hit(genus)
     ]
     if not candidates:
         return None
@@ -450,7 +457,7 @@ def choose_label_genus(kept_votes):
     Returns None when no kept contig has a genus, for example when every kept
     contig is no-hit. Bakta then runs without an organism name.
     """
-    return choose_auto_genus(kept_votes, discard_no_hit=True)
+    return choose_auto_genus(kept_votes)
 
 
 def decide(contig, genus, mode, include, exclude, discard_no_hit, auto_genus):
@@ -725,11 +732,12 @@ def main():
 
     # The auto vote, on base pairs or on contig counts as configured. Only auto
     # mode has a vote; the other modes keep or remove by the genus lists.
+    # Unplaced contigs ("no-hit") never vote (choose_auto_genus).
     if args.auto_vote == "bp":
         votes = bp_by_genus
     else:
         votes = counts
-    auto_genus = choose_auto_genus(votes, discard_no_hit) if mode == "auto" else None
+    auto_genus = choose_auto_genus(votes) if mode == "auto" else None
 
     # One pass over the BlobTools rows: decide, write the audit line, and collect
     # the survivors. Alongside, count what is leaving (for the warnings) and

@@ -548,7 +548,8 @@ rule blob_table:
 #              up to the most base pairs ("bp", the default) or the genus with the
 #              most contigs ("contigs"). Counting base pairs keeps the genus that
 #              holds most of the assembly, even when it sits in a few long contigs
-#              and another genus in many short ones.
+#              and another genus in many short ones. Contigs nt could not place
+#              ("no-hit") never vote, whatever discard_no_hit says.
 #   include  — keep only the listed genera
 #   exclude  — drop only the listed genera
 #   off      — keep everything (still writes the audit files)
