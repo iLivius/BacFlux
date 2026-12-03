@@ -162,7 +162,7 @@ the file lists the keys:
 | `directories.baktfold_db` | the same check, made only when `baktfold.run` or `traits.run` is true | Stops naming the missing probe file |
 | `directories.ecofolddb_db` | the same check, made only when `traits.run` is true; and every EcoFoldDB entry the trait gene dictionary, `trait_genes_v1.tsv`, uses is listed in its `EcoFoldDB_descriptions.txt` | Stops naming the missing probe file, or the missing entries, and recommends the Zenodo copy |
 | `directories.genomad_db` | made only when `phage.caller` is `genomad`: the same check; every file readable by you; metadata table has the current column set | Stops naming the missing probe file, listing unreadable files, or explaining the schema mismatch |
-| `links.dbcan_link` | set, and a `.tar.gz` | Stops |
+| `links.dbcan_link` | set (also with `directories.dbcan_db` set), and a `.tar.gz` | Stops, saying why the link is needed and what to give |
 | `links.card_link` | set whenever the mode has short reads, unless `directories.card_db` is set | Stops naming the mode and both keys |
 | `links.phix_link` | set whenever the mode has short reads | Stops naming the key and the mode |
 | `links.checkv_link` | a `.tar.gz` if set | Stops |
@@ -407,7 +407,7 @@ links:
 | Key | Required in | Default | Notes |
 |---|---|---|---|
 | `phix_link` | `illumina`, `hybrid` | unset | The PhiX control genome, which may be present in Illumina sequencing data. Those reads are real sequence from another organism and are mapped out before assembly. |
-| `dbcan_link` | all modes | dbCAN 5.1.2 on Zenodo | Must be a `.tar.gz`: the checksum URL and the extracted folder name are both derived from it, so the folder always matches the release you pointed at. |
+| `dbcan_link` | all modes | dbCAN 5.1.2 on Zenodo | Must be a `.tar.gz`: the checksum URL and the extracted folder name are both derived from it, so the folder always matches the release you pointed at. Required also with `directories.dbcan_db` set: nothing is downloaded then, but the folder is still named after the archive. |
 | `card_link` | `illumina`, `hybrid`, unless `directories.card_db` is set | unset | CARD, for the read-mapping AMR analysis. Read mapping can detect sequences missing from an assembly, but remains subject to coverage and mapping ambiguity. |
 | `checkv_link` | *optional*, all modes | a Zenodo mirror of CheckV's own database | Empty means CheckV downloads its own. Ignored when `directories.checkv_db` is set — and BacFlux says so rather than ignoring the key silently. |
 | `genomad_link` | *optional*, `phage.caller: genomad` | the geNomad authors' own Zenodo copy | Must be the database archive (`genomad_db_v*.tar.gz`), not the HMM or MSA archive beside it on the same record. Empty falls back to geNomad's own downloader. |

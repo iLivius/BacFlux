@@ -112,7 +112,7 @@ links:
   phix_link:   ""              # REQUIRED [illumina|hybrid] — the PhiX genome Illumina spikes
                                #   into nearly every lane; those reads are real sequence from
                                #   another organism and are mapped out before assembly.
-  dbcan_link:  "https://zenodo.org/records/18622157/files/dbcan_db_v5.1.2.tar.gz"  # REQUIRED [all modes] — must be a .tar.gz (the .sha256 checksum URL and the extracted-DB folder name are derived from it)
+  dbcan_link:  "https://zenodo.org/records/18622157/files/dbcan_db_v5.1.2.tar.gz"  # REQUIRED [all modes], also with directories.dbcan_db set (it then names the database folder, the record of which release you use) — must be a .tar.gz (the .sha256 checksum URL and the extracted-DB folder name are derived from it)
   card_link:   ""              # REQUIRED [illumina|hybrid] unless directories.card_db is set — CARD,
                                #   for the read-mapping AMR leg.
                                #   Reads are immune to assembly collapse, so this leg sees

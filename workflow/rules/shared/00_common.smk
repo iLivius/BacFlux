@@ -2571,8 +2571,9 @@ if not (DECONTAMINATION["include_genera"]
 # VS2DB in section 2: the geNomad link when geNomad is the phage caller; card_link,
 # together with the local copy directories.card_db, and phix_link when the mode
 # has short reads; the EcoFoldDB link when the trait profile is on. All of them
-# are resolved at parse time and fail EARLY with a message naming the config key,
-# rather than as a bare KeyError deep inside a rule an hour into the run.
+# are resolved at parse time and fail EARLY with a [BacFlux] message naming the
+# config key, rather than as a bare KeyError deep inside a rule an hour into the
+# run.
 _links = config.get("links") or {}
 
 # CheckV: the link is OPTIONAL. When absent/empty, CheckV downloads its own
@@ -2625,9 +2626,20 @@ elif not CHECKV_LINK:
         "CheckV will download the database automatically."
     )
 else:
+    # The folder id and the checksum address (CHECKV_SHA_URL, just below) both
+    # come from the archive's name, so a link that does not end in .tar.gz stops
+    # the run here, with a [BacFlux] message naming the key and saying what to
+    # give instead.
     _checkv_name = os.path.basename(urlparse(CHECKV_LINK).path)
     if not _checkv_name.endswith(".tar.gz"):
-        raise ValueError(f"Invalid checkv_link: expected a .tar.gz archive, got '{_checkv_name}'.")
+        sys.exit(
+            f"[BacFlux] Invalid links.checkv_link: expected a .tar.gz archive, got "
+            f"'{_checkv_name}'. BacFlux names the database folder after the archive "
+            f"and reads its checksum from the same address ending in .sha256, so give "
+            f"the CheckV database archive itself (checkv-db-v*.tar.gz, as in "
+            f"config/config.yaml), or leave the link empty to let CheckV download its "
+            f"own database."
+        )
     CHECKV_DB_ID = os.path.splitext(os.path.splitext(_checkv_name)[0])[0]
     print(f"Using CheckV database from link: '{CHECKV_LINK}' (db_id='{CHECKV_DB_ID}').")
 
@@ -2704,12 +2716,31 @@ if TRAITS_RUN:
 # dbCAN: the link is REQUIRED (every mode annotates CAZymes) and must be a
 # .tar.gz. The matching checksum URL is derived by swapping the suffix. Resolved
 # once here (v1 did this inline per rule) so a bad link fails fast at parse time.
+#
+# It stays required when directories.dbcan_db names a copy of your own. Nothing
+# is downloaded then, but the database folder in the output folder is still named
+# after the link's archive (DBCAN_DB_ID below), and rule cazyme_gene_cluster
+# reads the database under that name: the name is the run's record of which
+# dbCAN release the copy is meant to be. "Required" is surprising next to a local
+# copy, so the message says why. Both stops below are [BacFlux] messages that
+# name the key and say what to give.
 DBCAN_LINK = str(_links.get("dbcan_link") or "").strip()
 if not DBCAN_LINK:
-    raise ValueError("Missing required 'links.dbcan_link' value in the config file.")
+    sys.exit(
+        "[BacFlux] links.dbcan_link is missing or empty, but every run needs it. "
+        "BacFlux downloads dbCAN from it, and when directories.dbcan_db names a copy "
+        "of your own, the database folder is still named after the link's archive, "
+        "as the run's record of which dbCAN release it used. Copy the link from "
+        "config/config.yaml, or, with a copy of your own, give the link of the "
+        "release it holds."
+    )
 if not DBCAN_LINK.endswith(".tar.gz"):
-    raise ValueError(
-        f"Invalid dbcan_link: expected a .tar.gz archive, got '{os.path.basename(DBCAN_LINK)}'."
+    sys.exit(
+        f"[BacFlux] Invalid links.dbcan_link: expected a .tar.gz archive, got "
+        f"'{os.path.basename(DBCAN_LINK)}'. BacFlux names the database folder after "
+        f"the archive and, when it downloads, reads the checksum from the same "
+        f"address ending in .sha256, so give the dbCAN database archive itself "
+        f"(dbcan_db_v*.tar.gz, as in config/config.yaml)."
     )
 DBCAN_SHA_URL = DBCAN_LINK.replace(".tar.gz", ".sha256")
 
@@ -2829,9 +2860,15 @@ if HAS_LONG_READS:
         _flye_input_mode_raw = "auto"
     FLYE_MODE_KEY = str(_flye_input_mode_raw).strip().lower()
     FLYE_MODE_MAP = {"nano-raw": "--nano-raw", "nano-hq": "--nano-hq"}
+    # Any other word (a typing error, or a Flye mode BacFlux does not offer, such
+    # as nano-corr) stops the run with a [BacFlux] message that names the key, the
+    # value as read (in lower case, as compared) and the three words it takes.
     if FLYE_MODE_KEY not in {"auto", *FLYE_MODE_MAP.keys()}:
-        raise ValueError(
-            "Invalid 'flye_input_mode' parameter. Expected one of: auto, nano-raw, nano-hq."
+        sys.exit(
+            f"[BacFlux] parameters.{MODE}.flye_input_mode is '{FLYE_MODE_KEY}', which is "
+            f"not one of: auto, nano-raw, nano-hq. Write one of these three, or leave "
+            f"it blank for auto, which gives Flye --nano-hq, or --nano-raw when "
+            f"parameters.{MODE}.medaka_model names a fast model."
         )
 
     # Announce the Medaka decision and capture an explicit model name if given.

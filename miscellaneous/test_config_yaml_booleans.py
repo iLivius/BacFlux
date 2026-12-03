@@ -37,6 +37,9 @@ the modes with short reads, directories.vs2_db only with the VirSorter2 phage
 caller, and directories.genomad_db and links.genomad_link only with geNomad. A
 local copy of CARD in directories.card_db replaces links.card_link, so the link
 may then stay empty; with neither set, the run stops and names both keys.
+links.dbcan_link stays required with a local copy of dbCAN, and its message says
+why. A dbCAN or CheckV link that is not a .tar.gz, and a flye_input_mode that is
+not one of its three words, stop with a [BacFlux] message, not a Python error.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
@@ -981,6 +984,46 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assert_stops({"mode": mode, "links.card_link": ""}, None,
                                   f"[BacFlux] mode={mode} runs the read-based CARD AMR leg",
                                   "'links.card_link'", "'directories.card_db'")
+
+    # ── Link and Flye-mode stops: [BacFlux] messages that say what to give ──
+
+    def test_a_missing_dbcan_link_stops_and_says_why_it_is_needed(self):
+        # links.dbcan_link is required in every run, also with a copy of dbCAN of
+        # your own in directories.dbcan_db: nothing is downloaded then, but the
+        # database folder is still named after the link's archive. The message
+        # says so, with or without such a copy.
+        dbcan = os.path.join(self.tmp.name, "dbcan_stub")
+        os.makedirs(dbcan, exist_ok=True)
+        open(os.path.join(dbcan, "dbCAN.hmm"), "w").close()
+        for changes in ({"links.dbcan_link": ""},
+                        {"links.dbcan_link": "", "directories.dbcan_db": dbcan}):
+            with self.subTest(changes=changes):
+                self.assert_stops(changes, None,
+                                  "[BacFlux] links.dbcan_link is missing or empty",
+                                  "directories.dbcan_db", "config/config.yaml")
+
+    def test_link_and_flye_mode_stops_are_bacflux_messages(self):
+        # A dbCAN or CheckV link that is not a .tar.gz archive, and a Flye mode
+        # that is not one of the three, stop the run with a [BacFlux] message that
+        # names the key and the value, not with a bare Python error, so that every
+        # stop in the table "What is checked before anything starts"
+        # (docs/reference/configuration.md) begins with [BacFlux].
+        cases = (
+            ({"links.dbcan_link": "https://example.org/dbcan_db_v5.1.2.zip"},
+             "[BacFlux] Invalid links.dbcan_link", "got 'dbcan_db_v5.1.2.zip'"),
+            ({"links.checkv_link": "https://example.org/checkv-db-v1.5.zip"},
+             "[BacFlux] Invalid links.checkv_link", "got 'checkv-db-v1.5.zip'"),
+            ({"mode": "nanopore", "parameters.nanopore.flye_input_mode": "nano-corr"},
+             "[BacFlux] parameters.nanopore.flye_input_mode is 'nano-corr'",
+             "auto, nano-raw, nano-hq"),
+        )
+        for changes, *fragments in cases:
+            with self.subTest(changes=changes):
+                status, output = self.dry_run(changes)
+                self.assertEqual(status, 1, output[-3000:])
+                for fragment in fragments:
+                    self.assertIn(fragment, output, output[-3000:])
+                self.assertNotIn("ValueError", output, output[-3000:])
 
 
 class ConfigBlockListTest(unittest.TestCase):
