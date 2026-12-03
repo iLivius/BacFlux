@@ -984,9 +984,9 @@ LOGS       = OUT + "/logs"        # one log per rule and sample (one per rule fo
 BENCHMARKS = LOGS + "/benchmarks" # the time and memory each tool step used (see below)
 
 # How each run ended: one row per start of Snakemake that ran jobs (when it
-# ended, success or failure, the failed jobs and their logs). No rule makes it:
-# the end-of-run handlers at the bottom of workflow/Snakefile add the row, so
-# Snakemake never plans it as a job.
+# ended, success, failure or stopped, the failed jobs and their logs). No rule
+# makes it: the end-of-run handlers at the bottom of workflow/Snakefile add the
+# row, so Snakemake never plans it as a job.
 RUN_OUTCOME_TSV = LOGS + "/run_outcome.tsv"
 
 # The benchmark files: how much time and memory each tool step needed.

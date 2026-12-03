@@ -14,8 +14,9 @@ The promises these tests pin down:
   * a log without job blocks (Snakemake started with --quiet) gives no failed job;
   * a job log that Snakemake copied into its own log (--show-failed-logs) is not read, even
     when it holds lines that look like a Snakemake error block;
-  * a run that Snakemake was told to stop (Ctrl-C, a kill signal) is recognised, and its
-    line says so and names the jobs the stop cut short, without asking for a cause to fix;
+  * a run that Snakemake was told to stop (Ctrl-C, a kill signal) is recognised: its row
+    says stopped, not failure, and its line says it was stopped and names the jobs the stop
+    cut short, without asking for a cause to fix;
   * the table gets its header line once, then one row per call, with "-" in empty cells;
   * report_run_end() prints "[BacFlux] RUN SUCCEEDED: ..." or "[BacFlux] ERROR run: ..." and
     never raises: when the table cannot be written, the line still comes, without "outcome
@@ -621,9 +622,10 @@ def test_a_run_stopped_with_ctrl_c_names_the_jobs_it_cut_short(tmp_path, capsys)
     own_log.write_text(STOPPED_BY_CTRL_C_LOG, encoding="utf-8")
     table_path = str(tmp_path / "logs" / "run_outcome.tsv")
     run_outcome.report_run_end("failure", [str(own_log)], table_path)
-    # The table records a stopped run as a failure, with the jobs it cut short.
+    # Snakemake calls the failure handler, but the table records the run as stopped,
+    # with the jobs the stop cut short.
     row = read_table(table_path)[1]
-    assert row[1:4] == ["failure", "slow (s=S1);slow (s=S2)", "logs/slow_S1.log;logs/slow_S2.log"]
+    assert row[1:4] == ["stopped", "slow (s=S1);slow (s=S2)", "logs/slow_S1.log;logs/slow_S2.log"]
     printed = capsys.readouterr().err
     assert printed.startswith("[BacFlux] ERROR run: the run was stopped (Ctrl-C, or a kill signal "
                               "such as a batch system's time limit), and 2 job(s) did not finish: "
@@ -638,7 +640,7 @@ def test_a_run_stopped_after_its_running_jobs_finished_says_so(tmp_path, capsys)
     own_log.write_text(STOPPED_AFTER_RUNNING_JOBS_LOG, encoding="utf-8")
     table_path = str(tmp_path / "logs" / "run_outcome.tsv")
     run_outcome.report_run_end("failure", [str(own_log)], table_path)
-    assert read_table(table_path)[1][1:4] == ["failure", "-", "-"]
+    assert read_table(table_path)[1][1:4] == ["stopped", "-", "-"]
     printed = capsys.readouterr().err
     assert printed.startswith("[BacFlux] ERROR run: the run was stopped (Ctrl-C, or a kill signal "
                               "such as a batch system's time limit) before every requested file "

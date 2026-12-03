@@ -196,8 +196,8 @@ rule download_all:
 #   * after a failure, reads from that log which jobs did not finish, where their logs are,
 #     and whether Snakemake was told to stop;
 #   * adds one row to RUN_OUTCOME_TSV (<output_dir>/logs/run_outcome.tsv, 00_common.smk
-#     section 4): when the run ended, success or failure, the failed jobs, their logs and
-#     Snakemake's log;
+#     section 4): when the run ended, success, failure or stopped (Snakemake was told to
+#     stop), the failed jobs, their logs and Snakemake's log;
 #   * prints one line: "[BacFlux] RUN SUCCEEDED: ...", or "[BacFlux] ERROR run: ..." with the
 #     jobs that did not finish and their logs, and, after a stop, that the run was stopped.
 #     Snakemake writes its last few lines (the path of its log, the time taken) after it.

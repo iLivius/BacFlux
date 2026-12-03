@@ -536,15 +536,17 @@ time the run took and, after a failure, `WorkflowError: …`):
 | Column | What it holds |
 |---|---|
 | `finished` | when the run ended, local date and time to the second (`2026-11-27T14:05:09`) |
-| `outcome` | `success` or `failure` |
+| `outcome` | `success`; `stopped`, when Snakemake was told to stop (Ctrl-C, or a kill signal such as a batch system's time limit); `failure`, for any other run that did not complete |
 | `failed_jobs` | the jobs that failed, each as `rule (wildcards)`, separated by `;`; `-` when none failed |
 | `job_logs` | the logs of those jobs, separated by `;`; `-` when none failed |
 | `snakemake_log` | Snakemake's own log of that start, in `.snakemake/log/` of the launch folder |
 
-The failed jobs come from Snakemake's own log. A run stopped with Ctrl-C in the
-terminal, or by a batch system at its time limit, is a `failure` too: the signal stops
-the running jobs as well, so the row names them, and the line says that the run was
-stopped and which jobs did not finish, instead of asking for a cause to fix:
+The failed jobs come from Snakemake's own log, and so does the difference between
+`stopped` and `failure`: Snakemake writes a line of its own when it is told to stop. A
+run stopped with Ctrl-C in the terminal, or by a batch system at its time limit, is
+`stopped`. The signal stops the running jobs as well, so the row names them, and the
+line says that the run was stopped and which jobs did not finish, instead of asking
+for a cause to fix:
 
 ```text
 [BacFlux] ERROR run: the run was stopped (Ctrl-C, or a kill signal such as a batch system's time limit), and 2 job(s) did not finish: annotation (sample=S1), annotation (sample=S2). Their logs: … Start the same command again; the jobs that finished are not repeated (outcome written to …).

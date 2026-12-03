@@ -28,7 +28,11 @@ The table
 Tab-separated, one header line, then one row per run that ran jobs, the latest last:
     finished       when the run ended: the local date and time, to the second
                    (2026-11-27T14:05:09)
-    outcome        success or failure
+    outcome        success, failure or stopped. stopped: Snakemake was told to stop
+                   (Ctrl-C, or a kill signal such as a batch system's time limit;
+                   was_stopped()). failure: any other run that did not complete,
+                   a job that failed, for example. A run that a [BacFlux] check
+                   stops on purpose before any job runs adds no row.
     failed_jobs    the failed jobs, each as "rule (wildcards)", separated by ";"
                    (annotation (sample=S1)); "-" when there are none
     job_logs       the log files of those jobs, separated by ";"; "-" when there are none
@@ -42,8 +46,9 @@ reads, and was_stopped() the lines Snakemake writes when it is told to stop. The
 Snakemake copies into its own log when it is started with --show-failed-logs are skipped
 (lines_outside_copied_logs()). Snakemake 9.14.6, the oldest version BacFlux runs with, and
 9.27.1 write these lines the same way (their code was compared). Should a later version write
-them differently, the failed jobs would be missing from the row and the line, but the outcome
-itself, success or failure, which comes from the handler Snakemake calls, would still be right.
+them differently, the failed jobs would be missing from the row and the line, and a stopped run
+would read failure; but whether the run succeeded, which comes from the handler Snakemake calls,
+would still be right.
 
 Uses only the Python standard library. Tests: test_run_outcome.py (same folder).
 """
@@ -353,7 +358,7 @@ def append_outcome_row(table_path, finished, outcome, failed_jobs, snakemake_log
 
     table_path:     the table (RUN_OUTCOME_TSV); its folder is created when it is missing
     finished:       the date and time the run ended, as text
-    outcome:        "success" or "failure"
+    outcome:        "success", "failure" or "stopped" (report_run_end() decides which)
     failed_jobs:    the list find_failed_jobs() returned (empty after a success)
     snakemake_log:  the path of Snakemake's own log of this start, or ""
     Called by report_run_end().
@@ -460,7 +465,8 @@ def report_run_end(outcome, log_paths, table_path):
     log_paths:   the value `log` that Snakemake hands the handler
     table_path:  the outcome table (RUN_OUTCOME_TSV)
     After a failure, the failed jobs, and whether Snakemake was told to stop, are read from
-    Snakemake's own log. Then one row is added to the table and one line is printed to
+    Snakemake's own log; a failure in which Snakemake was told to stop goes into the table
+    as "stopped". Then one row is added to the table and one line is printed to
     standard error, where Snakemake writes its own lines during a run. Snakemake runs its
     handlers before its last few lines (the path of its log, the time the run took and,
     after a failure, "WorkflowError: ..."), so those come after this line.
@@ -484,10 +490,20 @@ def report_run_end(outcome, log_paths, table_path):
             failed_jobs = find_failed_jobs(log_lines)
             stopped = was_stopped(log_lines)
 
+        # The outcome the table records. Snakemake calls the same handler (onerror) for a
+        # run in which a job failed and for a run it was told to stop, so the table tells
+        # the two apart here: a stopped run has not necessarily met a fault, and whoever
+        # reads the table (a person or a monitoring tool) may want to treat it as
+        # interrupted rather than failed. The jobs the stop cut short are still listed.
+        if stopped:
+            table_outcome = "stopped"
+        else:
+            table_outcome = outcome
+
         # The row first, so that the line can say where the outcome was written.
         table_error = None
         try:
-            append_outcome_row(table_path, finished, outcome, failed_jobs, snakemake_log)
+            append_outcome_row(table_path, finished, table_outcome, failed_jobs, snakemake_log)
         except OSError as error:
             table_error = error
 
