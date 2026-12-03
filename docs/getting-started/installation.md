@@ -190,8 +190,8 @@ Required database keys must exist and point to prepared databases. A missing or
 empty key, a path that is not a directory, and a directory without the file that
 only that database has all stop the run while the workflow is read, before any job
 starts. The eight optional local-database paths get the same kind of check when
-they are set. The databases themselves are not opened then, so a successful dry run
-does not establish that every database is complete.
+they are set, in a run that reads them. The databases themselves are not opened
+then, so a successful dry run does not establish that every database is complete.
 
 ## Next
 

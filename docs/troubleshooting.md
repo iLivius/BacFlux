@@ -54,7 +54,7 @@ it, before any job starts.
 | `input.illumina_dir`, `nanopore_dir`, `contigs_dir` | `[BacFlux] input.contigs_dir is not an existing directory: '/no/such/dir'` |
 | `directories.output_dir`, and the five databases you provide, left empty | `[BacFlux] directories.bakta_db is missing or empty, but every run needs it. …` |
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | `[BacFlux] directories.platon_db is '/data/db/platon', but it has no 'mps.dmnd'. Point it at the Platon database folder (db/ in Platon's archive) …` |
-| `directories.vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db`; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
+| `directories.antismash_db`, `dbcan_db`; `card_db` in `illumina` and `hybrid`; `vs2_db` or `genomad_db`, whichever `phage.caller` uses; `baktfold_db` when `baktfold.run` or `traits.run` is true, and `ecofolddb_db` when `traits.run` is true | `[BacFlux] directories.vs2_db is '/tmp', but it has no 'Done_all_setup'. Point it at the directory 'virsorter setup' produced …` |
 | `directories.checkv_db` | `[BacFlux] directories.checkv_db is '…', but that directory holds 0 CheckV database(s) (looking for */genome_db/checkv_reps.faa).` |
 | `links.dbcan_link`, plus `phix_link` and `card_link` in the modes that need them, and `ecofolddb_link` or `directories.ecofolddb_db` with `traits.run: true` | the missing key is named |
 

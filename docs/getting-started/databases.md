@@ -246,9 +246,9 @@ Set any of these and the corresponding download is skipped entirely.
 | `directories.baktfold_db` | the directory `baktfold install -d <dir>` filled | about 22 GB per output folder otherwise; only read when `baktfold.run` or `traits.run` is true |
 | `directories.ecofolddb_db` | the `EcoFoldDB_v2.0/` folder of the **Zenodo** archive — the one holding `EcoFoldDB.dbtype` and `EcoFoldDB_descriptions.txt` | only read when `traits.run: true`. The copy in the authors' GitHub repository names some entries differently, and the run stops on it, naming them |
 
-For these optional local paths, BacFlux checks during planning that the directory
-exists and contains database-specific files. The five required paths have more
-limited checks, as described under Practical notes.
+For these optional local paths, BacFlux checks during planning, in a run that reads
+the path, that the directory exists and contains database-specific files. The five
+required paths have more limited checks, as described under Practical notes.
 
 **Switching to another release in an existing output folder.** A database the workflow
 downloaded, or linked from your copy, is kept in the output folder. Under

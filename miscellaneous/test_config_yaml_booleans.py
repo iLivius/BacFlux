@@ -31,6 +31,11 @@ as the template ships them, they add no job; switched on with stub databases,
 they plan their jobs; and their database settings stop a run only when the layer
 is on.
 
+The other optional database settings follow the same rule: a local copy or a
+download link stops only a run that reads it. directories.card_db is read only in
+the modes with short reads, directories.vs2_db only with the VirSorter2 phage
+caller, and directories.genomad_db and links.genomad_link only with geNomad.
+
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
 mode and Filtlong reads the trimmed reads; a bare off means off and Filtlong reads
@@ -917,6 +922,43 @@ class TestConfigYamlBooleans(unittest.TestCase):
     def test_traits_block_written_as_on_stops(self):
         self.assert_stops({"traits": BARE_WORD_SLOT}, "on",
                           "[BacFlux] traits is a block", "run: true or run: false")
+
+    # ── Database settings a run does not use ──
+    # A local copy (directories.*_db) or a download link is checked only in a run
+    # that reads it, so a path left over from another project, or a copy that has
+    # since moved, cannot stop a run that never opens it (00_common.smk, section 2,
+    # the list above VS2DB).
+
+    def test_card_db_is_checked_only_in_the_modes_with_short_reads(self):
+        # CARD is read only by the read-mapping AMR leg, which exists only in the
+        # two modes with short reads. There a wrong card_db stops the run; in
+        # nanopore it is never read, so the run is planned.
+        missing = os.path.join(self.tmp.name, "no_such_card_db")
+        for mode in ("illumina", "hybrid"):
+            with self.subTest(mode=mode):
+                self.assert_stops({"mode": mode, "directories.card_db": missing}, None,
+                                  "[BacFlux] directories.card_db points at")
+        status, output = self.dry_run({"mode": "nanopore", "directories.card_db": missing})
+        self.assertEqual(status, 0, output[-3000:])
+
+    def test_phage_databases_are_checked_only_for_the_caller_in_use(self):
+        # VirSorter2's database is read only with phage.caller: virsorter2, and
+        # geNomad's database and link only with phage.caller: genomad. Each one
+        # stops a run that uses it, and is ignored by a run with the other caller.
+        missing = os.path.join(self.tmp.name, "no_such_phage_db")
+        zip_link = "https://example.org/genomad_db_v1.9.zip"
+        self.assert_stops({"phage.caller": "virsorter2", "directories.vs2_db": missing}, None,
+                          "[BacFlux] directories.vs2_db points at")
+        self.assert_stops({"phage.caller": "genomad", "directories.genomad_db": missing}, None,
+                          "[BacFlux] directories.genomad_db points at")
+        self.assert_stops({"phage.caller": "genomad", "links.genomad_link": zip_link}, None,
+                          "[BacFlux] Invalid links.genomad_link")
+        for changes in ({"phage.caller": "genomad", "directories.vs2_db": missing},
+                        {"phage.caller": "virsorter2", "directories.genomad_db": missing},
+                        {"phage.caller": "virsorter2", "links.genomad_link": zip_link}):
+            with self.subTest(changes=changes):
+                status, output = self.dry_run(changes)
+                self.assertEqual(status, 0, output[-3000:])
 
 
 class ConfigBlockListTest(unittest.TestCase):

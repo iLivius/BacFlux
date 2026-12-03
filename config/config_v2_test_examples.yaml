@@ -26,8 +26,10 @@
 #     platon_db: mps.dmnd). The databases themselves are not opened, so on a
 #     computer that does not hold them, empty stub files pass (commands below).
 #     The OPTIONAL local-database keys (directories.checkv_db, vs2_db,
-#     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way the
-#     moment they are set, so leave them out unless they point at a real copy.
+#     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way when
+#     they are set, in a run that reads them (card_db only in illumina and
+#     hybrid, vs2_db only with phage.caller virsorter2, genomad_db only with
+#     genomad), so leave them out unless they point at a real copy.
 #   * The links each mode requires ARE validated: dbcan_link in every mode,
 #     phix_link and card_link wherever there are short reads. That is why the
 #     nanopore and contigs blocks below are shorter, not an oversight.

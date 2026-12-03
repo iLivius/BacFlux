@@ -155,13 +155,16 @@ the file lists the keys:
 | `directories.output_dir` | set: not missing, blank or `""` | Stops naming the key |
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | set; an existing directory; holding a file only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db` (eggNOG), `metadata/metadata.txt` (GTDB-Tk), `mps.dmnd` (Platon) | Stops naming the key and, for a folder without that file, the file it looked for |
 | `directories.checkv_db` | holds exactly one `*/genome_db/checkv_reps.faa` | Stops, and says to give the parent directory |
-| `directories.vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db` | a directory, holding a file only that database has | Stops naming the missing probe file |
+| `directories.antismash_db`, `dbcan_db` | a directory, holding a file only that database has | Stops naming the missing probe file |
+| `directories.card_db` | the same check, made only in `illumina` and `hybrid` | Stops naming the missing probe file |
+| `directories.vs2_db` | the same check, made only when `phage.caller` is `virsorter2` | Stops naming the missing probe file |
 | `directories.baktfold_db` | the same check, made only when `baktfold.run` or `traits.run` is true | Stops naming the missing probe file |
 | `directories.ecofolddb_db` | the same check, made only when `traits.run` is true; and every EcoFoldDB entry the trait gene dictionary, `trait_genes_v1.tsv`, uses is listed in its `EcoFoldDB_descriptions.txt` | Stops naming the missing probe file, or the missing entries, and recommends the Zenodo copy |
-| `directories.genomad_db` | every file readable by you; metadata table has the current column set | Stops listing unreadable files, or explaining the schema mismatch |
+| `directories.genomad_db` | made only when `phage.caller` is `genomad`: the same check; every file readable by you; metadata table has the current column set | Stops naming the missing probe file, listing unreadable files, or explaining the schema mismatch |
 | `links.dbcan_link` | set, and a `.tar.gz` | Stops |
 | `links.card_link`, `links.phix_link` | set whenever the mode has short reads | Stops naming the key and the mode |
-| `links.checkv_link`, `links.genomad_link` | a `.tar.gz` if set | Stops |
+| `links.checkv_link` | a `.tar.gz` if set | Stops |
+| `links.genomad_link` | when `phage.caller` is `genomad`: a `.tar.gz` if set | Stops |
 | `links.ecofolddb_link` | when `traits.run` is true: a `.tar.gz` if set, and set unless `directories.ecofolddb_db` is | Stops |
 | `resources.threads`, `ram_gb`, `runtime_hours` | a whole number, 1 or more | Stops, naming the key and the value |
 | `parameters.nt_version` | a folder name, not a bare `on`/`off` | Stops |
@@ -210,7 +213,9 @@ check opens no database, so a copy that is incomplete or of the wrong release st
 fails only when its tool runs, and the `parameters.nt_version` files inside
 `blast_db` are not checked. A successful dry run therefore does not prove that every
 required database is usable. The optional `directories.*_db` overrides get the same
-kind of check the moment they are set (`baktfold_db` only when `baktfold.run` or
+kind of check when they are set, in a run that reads them (`card_db` only in
+`illumina` and `hybrid`, `vs2_db` only when `phage.caller` is `virsorter2`,
+`genomad_db` only when it is `genomad`, `baktfold_db` only when `baktfold.run` or
 `traits.run` is true, `ecofolddb_db` only when `traits.run` is true), which is why
 `config/config_v2_test_examples.yaml` leaves them out of its four minimal per-mode
 dry-run configs; its header shows how to make stub copies of the five required ones

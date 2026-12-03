@@ -35,7 +35,8 @@
 #                          gates (mobilome, Baktfold, trait profile, eggNOG
 #                          --dbmem).
 # 6.  Decontam policy    : resolved once; the same in all four modes.
-# 7.  Database links     : CheckV, geNomad, dbCAN, CARD, PhiX, EcoFoldDB, UniVec.
+# 7.  Database links     : CheckV, geNomad, dbCAN, CARD, PhiX, EcoFoldDB, UniVec;
+#                          also the local copy of CARD (directories.card_db).
 # 8.  Long-read options  : Flye input mode, Medaka model, ONT adapter trimming,
 #                          and the wiring constants that differ between nanopore
 #                          and hybrid.
@@ -486,7 +487,8 @@ PLATONDB = _required_database_dir(
 # CheckV's path is OPTIONAL — hence .get() rather than bracket access. Unlike the
 # five required databases above, BacFlux can fetch this one itself, so naming a
 # local copy is a choice rather than a requirement. The VirSorter2, antiSMASH,
-# dbCAN, CARD and geNomad databases work the same way, just below.
+# dbCAN and geNomad databases work the same way, just below, and so does CARD,
+# which is read in section 7.
 #
 # Why it exists: the official CheckV database lives on portal.nersc.gov, which goes
 # down often enough to cost real time, sometimes for a whole day, and a run that
@@ -582,12 +584,32 @@ def _absolute_if_relative(path):
     return path
 
 
-VS2DB = _resolve_optional_db_dir(
-    "vs2_db", "Done_all_setup",
-    "Point it at the directory 'virsorter setup' produced (containing hmm/, group/, rbs/, Done_all_setup)."
-)
-if VS2DB:
-    print(f"Using the local VirSorter2 database at '{VS2DB}'. Nothing will be downloaded.")
+# Each local copy is checked, and announced, only in a run that reads it. A path
+# that no step of the run opens must not stop the run: it may be left over from
+# another project, or point at a copy that has since moved. So:
+#   vs2_db       is read only when phage.caller is virsorter2 (section 1b), the
+#                one caller whose rules use it (shared/70_phage.smk);
+#   genomad_db   is read only when phage.caller is genomad, for the same reason
+#                (further below);
+#   card_db      is read only in the modes with short reads (illumina, hybrid),
+#                the only ones with the CARD read-mapping leg. It is read in
+#                section 7, beside links.card_link, because HAS_SHORT_READS, the
+#                flag that says whether the mode has short reads, is set only in
+#                section 3b, after this block;
+#   antismash_db and dbcan_db are read in every run, because every mode
+#                annotates with antiSMASH and dbCAN.
+# In a run that does not read a copy, its name (VS2DB, GENOMADDB, CARDDB) stays
+# "". No rule sees that "": the rules that would use the copy are not defined in
+# such a run, and download_targets() (section 10) asks for each database only
+# under the same condition.
+VS2DB = ""
+if PHAGE_CALLER == "virsorter2":
+    VS2DB = _resolve_optional_db_dir(
+        "vs2_db", "Done_all_setup",
+        "Point it at the directory 'virsorter setup' produced (containing hmm/, group/, rbs/, Done_all_setup)."
+    )
+    if VS2DB:
+        print(f"Using the local VirSorter2 database at '{VS2DB}'. Nothing will be downloaded.")
 
 ANTISMASHDB = _absolute_if_relative(_resolve_optional_db_dir(
     "antismash_db", "clusterblast",
@@ -603,12 +625,8 @@ DBCANDB = _absolute_if_relative(_resolve_optional_db_dir(
 if DBCANDB:
     print(f"Using the local dbCAN database at '{DBCANDB}'. Nothing will be downloaded.")
 
-CARDDB = _absolute_if_relative(_resolve_optional_db_dir(
-    "card_db", "aro_index.tsv",
-    "Point it at an extracted CARD database directory (containing aro_index.tsv, nucleotide_fasta_protein_homolog_model.fasta)."
-))
-if CARDDB:
-    print(f"Using the local CARD database at '{CARDDB}'. Nothing will be downloaded.")
+# directories.card_db is read in section 7, beside links.card_link (see the
+# list above VS2DB for why it waits until then).
 
 # geNomad's database is served from portal.nersc.gov — the SAME host as CheckV's,
 # which is unreachable often enough that BacFlux already ships a Zenodo mirror for
@@ -616,11 +634,16 @@ if CARDDB:
 # package), so when that host is down the ONLY way to run geNomad is to point at a
 # copy you already hold. Hence this override matters more here than elsewhere.
 #
-GENOMADDB = _resolve_optional_db_dir(
-    "genomad_db", "version.txt",
-    "Point it at the genomad_db directory 'genomad download-database' produced "
-    "(containing version.txt, genomad_db.dbtype, genomad_marker_metadata.tsv, ...)."
-)
+# Read only when phage.caller is genomad (the list above VS2DB says why). With
+# VirSorter2, GENOMADDB stays "", so the readability and schema checks below are
+# skipped as well.
+GENOMADDB = ""
+if PHAGE_CALLER == "genomad":
+    GENOMADDB = _resolve_optional_db_dir(
+        "genomad_db", "version.txt",
+        "Point it at the genomad_db directory 'genomad download-database' produced "
+        "(containing version.txt, genomad_db.dbtype, genomad_marker_metadata.tsv, ...)."
+    )
 if GENOMADDB:
     # EXISTING is not enough for this one, because a shared database can be
     # PARTLY readable: individual files — version.txt, the hallmark annotation
@@ -1560,9 +1583,9 @@ GTDBTK_RELABEL_AWK = _relabel_awk("taxonomy")
 # it: the house rule (see 40_annotation.smk) is never to nest one declared output
 # inside another rule's directory() output. The tarball is temp(); the extracted
 # database is KEPT, like the PhiX genome and index, so it is fetched once per output
-# folder. Only the two PATHS are set here; the download URL is
-# CARD_LINK, resolved in section 7 below, because that is where the check "a
-# short-read config must name links.card_link" belongs.
+# folder. Only the two PATHS are set here. The download URL, CARD_LINK, and the
+# local copy, CARDDB, are resolved in section 7 below, because that is where the
+# check "a short-read config must name links.card_link" belongs.
 CARD_TARBALL = DIR_AMR + "/card.tar.bz2"
 CARD_DB_DIR  = DIR_AMR + "/card_db"
 
@@ -2542,10 +2565,11 @@ if not (DECONTAMINATION["include_genera"]
 
 
 # ───────────── 7. Reference-database download links ────────────
-# CheckV and dbCAN run in every mode, and geNomad can be switched on in any of
-# them, so their links are read unconditionally; card_link and phix_link are read
-# here too, but only checked when the mode actually has short reads, and the
-# EcoFoldDB link only when the trait profile is on. All of them
+# CheckV and dbCAN run in every mode, so their links are checked in every run.
+# The others are checked only in a run that uses them, for the reason given above
+# VS2DB in section 2: the geNomad link when geNomad is the phage caller; card_link,
+# together with the local copy directories.card_db, and phix_link when the mode
+# has short reads; the EcoFoldDB link when the trait profile is on. All of them
 # are resolved at parse time and fail EARLY with a message naming the config key,
 # rather than as a bare KeyError deep inside a rule an hour into the run.
 _links = config.get("links") or {}
@@ -2624,8 +2648,11 @@ CHECKV_SHA_URL = CHECKV_LINK.replace(".tar.gz", ".sha256") if CHECKV_LINK else "
 #   2. links.genomad_link      → rule genomad_db fetches + verifies + extracts
 #   3. neither                 → rule genomad_db falls back to geNomad's own
 #                                downloader, i.e. portal.nersc.gov
+# The link is checked only when geNomad is the phage caller. With VirSorter2,
+# rule genomad_db is not defined, so nothing downloads from the link, and a link
+# left in the config cannot stop the run.
 GENOMAD_LINK = str(_links.get("genomad_link") or "").strip()
-if GENOMAD_LINK and not GENOMAD_LINK.endswith(".tar.gz"):
+if PHAGE_CALLER == "genomad" and GENOMAD_LINK and not GENOMAD_LINK.endswith(".tar.gz"):
     sys.exit(
         f"[BacFlux] Invalid links.genomad_link: expected a .tar.gz archive, got "
         f"'{os.path.basename(urlparse(GENOMAD_LINK).path)}'. It must be the geNomad "
@@ -2697,16 +2724,35 @@ DBCAN_DB_ID    = os.path.splitext(os.path.splitext(os.path.basename(urlparse(DBC
 DBCAN_DB_DIR   = DIR_ANNOTATION + "/dbcan/" + DBCAN_DB_ID
 DBCAN_SENTINEL = DBCAN_DB_DIR + "/.verified.sha256"
 
-# CARD: needed only by the read-based AMR leg, which exists only where the mode
-# produces short reads. Resolved here so a missing key reports the config key
-# by name at parse time instead of surfacing as a bare KeyError from inside the
-# download rule. Modes without short reads never look at it.
-CARD_LINK = str(_links.get("card_link") or "").strip()
-if HAS_SHORT_READS and not CARD_LINK:
-    sys.exit(
-        f"[BacFlux] mode={MODE} runs the read-based CARD AMR leg, which requires "
-        "'links.card_link' to be set in the config."
-    )
+# CARD: needed only by the read-based AMR leg (shared/50_amr.smk), which exists
+# only where the mode produces short reads (illumina, hybrid). Both CARD settings
+# are read here, and only in those modes, so that nanopore and contigs, which
+# never open CARD, cannot be stopped by a card_db left over from another project
+# (the list above VS2DB in section 2 gives the general rule):
+#   directories.card_db : a copy of CARD you already hold, checked like the other
+#                         local copies (_resolve_optional_db_dir, section 2). When
+#                         it is set, rule download_amr_db_local links it into the
+#                         output folder and nothing is downloaded.
+#   links.card_link     : the archive rule download_amr_db downloads. Required in
+#                         these two modes. A missing link is reported here, at
+#                         parse time, naming the config key, instead of surfacing
+#                         as a bare KeyError from inside the download rule.
+# Both stay "" in nanopore and contigs, where the CARD rules are not defined.
+CARDDB = ""
+CARD_LINK = ""
+if HAS_SHORT_READS:
+    CARDDB = _absolute_if_relative(_resolve_optional_db_dir(
+        "card_db", "aro_index.tsv",
+        "Point it at an extracted CARD database directory (containing aro_index.tsv, nucleotide_fasta_protein_homolog_model.fasta)."
+    ))
+    if CARDDB:
+        print(f"Using the local CARD database at '{CARDDB}'. Nothing will be downloaded.")
+    CARD_LINK = str(_links.get("card_link") or "").strip()
+    if not CARD_LINK:
+        sys.exit(
+            f"[BacFlux] mode={MODE} runs the read-based CARD AMR leg, which requires "
+            "'links.card_link' to be set in the config."
+        )
 
 # PhiX: the small bacteriophage genome Illumina spikes into essentially every
 # lane as a sequencing control. Its reads are real sequence from a different
