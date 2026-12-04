@@ -229,15 +229,15 @@ should name release `r232`. An older release, such as R226, stops the run: GTDB-
 2.7.2 only warns about it, then fails at the taxonomy step, because its first step
 reads a ready-made skani sketch (`skani/database/markers.bin` and the files beside
 it) that the R232 folder holds and older ones lack. A newer release prints a
-`[BacFlux] WARNING`, and the run goes on. These are the releases the installed tools
-are made for. An empty file, as in the dry-run stubs, is not read. `blast_db` must
-also hold the BLAST database that `parameters.nt_version` names, directly and not in
-a subfolder: BLAST opens it through its `<nt_version>.nal` or `<nt_version>.nin`
-file, and without either the run stops. No database is opened beyond that, so a copy
-that is incomplete still fails only when its tool runs. A successful dry run
-therefore does not prove that every required database is usable. The optional
-`directories.*_db` overrides get the same folder-and-file check when they are set,
-in a run that reads them (`card_db` only in
+`[BacFlux] WARNING`, and the run goes on. Version 6 and r232 are the releases the
+installed tools are made for. An empty file, as in the dry-run stubs, is not read.
+`blast_db` must also hold the BLAST database that `parameters.nt_version` names,
+directly and not in a subfolder: BLAST opens it through its `<nt_version>.nal` or
+`<nt_version>.nin` file, and without either the run stops. No database is opened
+beyond that, so a copy that is incomplete still fails only when its tool runs. A
+successful dry run therefore does not prove that every required database is
+usable. The optional `directories.*_db` overrides get the same folder-and-file
+check when they are set, in a run that reads them (`card_db` only in
 `illumina` and `hybrid`, `vs2_db` only when `phage.caller` is `virsorter2`,
 `genomad_db` only when it is `genomad`, `baktfold_db` only when `baktfold.run` or
 `traits.run` is true, `ecofolddb_db` only when `traits.run` is true), which is why

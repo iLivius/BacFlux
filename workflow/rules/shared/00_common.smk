@@ -737,10 +737,13 @@ PLATONDB = _required_database_dir(
 #             first step, the ANI screen (it compares each genome with the GTDB
 #             representative genomes; rule taxonomic_assignment does not skip
 #             it), then runs skani on the ready-made sketch in the release
-#             folder's skani/database/ (markers.bin and the files beside it). The
-#             R232 folder holds that sketch; older folders do not (R226's
-#             skani/database/ holds the genomes themselves), so skani stops with
-#             "markers.bin not found in the folder", and GTDB-Tk stops with it.
+#             folder's skani/database/ (markers.bin and the files beside it). A
+#             sketch is a compact summary of each reference genome, computed in
+#             advance, that skani compares a new genome against instead of the
+#             whole sequences. The R232 folder holds that sketch; older folders
+#             do not (R226's skani/database/ holds the genomes themselves), so
+#             skani stops with "markers.bin not found in the folder", and GTDB-Tk
+#             stops with it.
 #             A NEWER release only WARNS, and the run goes on: GTDB-Tk's own check
 #             says nothing about it, and whether GTDB-Tk 2.7.2 can use it is not
 #             known. A file that cannot be read, has no VERSION_DATA line, or
@@ -836,7 +839,11 @@ def _gtdb_release_number(release):
     # are compared by this number, never as text, because as text "r95" would come
     # after "r232". An upper-case R ("R226") is read the same way. GTDB-Tk orders
     # releases by the same number: it drops the r and reads the rest as a number
-    # (_check_package_compatibility() in its main.py).
+    # (_check_package_compatibility() in its main.py), but it drops only a
+    # lower-case r, so a name with an upper-case R stops GTDB-Tk with a Python
+    # error (ValueError). Real metadata.txt files use a lower-case r. An
+    # upper-case "R232" is not taken for r232 here either: it gets the warning
+    # for a release other than r232 (_gtdbtk_db_release_problem, just below).
     #   Takes in: a release name, as metadata.txt gives it after VERSION_DATA=
     #             (read by _gtdbtk_db_release_problem, just below), or
     #             GTDBTK_DB_RELEASE.
@@ -917,9 +924,10 @@ def _gtdbtk_db_release_problem(folder):
             f"GTDB-Tk 2.7.2, the version BacFlux installs (workflow/envs/gtdbtk.yaml), "
             f"fails on an older release at the taxonomy step (rule "
             f"taxonomic_assignment), which in the modes with reads comes after the "
-            f"assembly: its first step compares each genome with the GTDB "
-            f"representative genomes using a ready-made skani sketch "
-            f"(skani/database/markers.bin and the files beside it), which the "
+            f"assembly. GTDB-Tk's first step compares each genome with the GTDB "
+            f"representative genomes using a ready-made skani sketch (a compact "
+            f"summary of those genomes, computed in advance: "
+            f"skani/database/markers.bin and the files beside it), which the "
             f"{expected_folder} holds and older ones lack. Point directories.gtdbtk_db "
             f"at the {expected_folder}, the one holding metadata/, markers/ and "
             f"taxonomy/; docs/getting-started/databases.md gives the download commands."
