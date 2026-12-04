@@ -101,7 +101,9 @@ anyway, such as the chromosomal AmpC cephalosporinase of *P. aeruginosa*, `blaPA
 ResFinder and `blaPDC` in NCBI. The `Summary` sheet counts the loci ResFinder found, and
 gives ABRicate's version and the date ABRicate lists for its copy of each database
 (also on `Run_QC`, from `05.amr/abricate/abricate_databases.tsv`), so each result is
-reported with the database it came from.
+reported with the database it came from. That date, written as "dated …", is the day
+ABRicate's copy was indexed for BLAST, the same for every database of one ABRicate
+package, not a release date of the database.
 
 ### On a plasmid?
 

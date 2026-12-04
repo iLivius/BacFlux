@@ -283,9 +283,12 @@ criteria, so disagreement should be investigated rather than treated as an error
 One TSV per database — `card`, `ncbi` and `resfinder` for resistance genes, `vfdb` for
 virulence genes — plus `AMR_summary.txt`, which collates a sample's four tables.
 This analysis carries the EFSA thresholds: a hit needs ≥80% identity and ≥70% gene-length
-coverage. Beside the per-sample folders, `abricate/abricate_databases.tsv` gives ABRicate's
-version and, for each database, the number of sequences and the date ABRicate lists for its
-copy, once per run.
+coverage. Beside the per-sample folders, `abricate/abricate_databases.tsv`, written once per
+run, is ABRicate's own `abricate --list` with its version as a last column (`DATABASE`,
+`SEQUENCES`, `DBTYPE`, `DATE`, `ABRICATE_VERSION`): one row for every database ABRicate
+ships, 12 with ABRicate 1.4.0. BacFlux runs four of them, `card`, `ncbi`, `resfinder` and
+`vfdb`. `DATE` is the day ABRicate's copy of the database was indexed for BLAST, the same
+for every database of one ABRicate package, not a release date of the database itself.
 
 ### `mapping/{sample}/` — `[illumina, hybrid]`
 

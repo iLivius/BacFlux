@@ -56,12 +56,15 @@ tables are kept side by side rather than merged:
 | `resfinder` | ResFinder's acquired resistance genes ([Zankari et al. 2012](https://doi.org/10.1093/jac/dks261)) |
 | `vfdb` | VFDB's core set: virulence factors verified by experiment ([Zhou et al. 2025](https://doi.org/10.1093/nar/gkae968)) |
 
-All four are maintained and curated. ABRicate ships its own copy of each, and the
-date it gives for that copy is written to `05.amr/abricate/abricate_databases.tsv`.
-ABRicate also ships databases BacFlux does not run: ARG-ANNOT and the two *E. coli*
-sets, EcOH and E. coli VF, have not been updated since 2019 or earlier, and MEGARes
-is compiled largely from the three resistance databases above, for sorting reads
-from metagenomes.
+All four are maintained and curated. ABRicate ships its own copy of each.
+`05.amr/abricate/abricate_databases.tsv` records ABRicate's version and its whole
+database list, one row per database it ships (12 with ABRicate 1.4.0, the four above
+among them), with the number of sequences and a date. That date is the day ABRicate's
+copy was indexed for BLAST, the same for every database of one ABRicate package, not a
+release date of the database. ABRicate also ships databases BacFlux does not run:
+ARG-ANNOT and the two *E. coli* sets, EcOH and E. coli VF, have not been updated since
+2019 or earlier, and MEGARes is compiled largely from the three resistance databases
+above, for sorting reads from metagenomes.
 
 VFDB collects the virulence factors of pathogens. Many of them, such as flagella,
 pili, adhesins and iron uptake systems, are also carried by harmless bacteria,
@@ -429,7 +432,7 @@ For what happens to an AMR call once the mobilome module has it, see
 |---|---|
 | `05.amr/abricate/{sample}/{db}.tsv` (×4) | all four |
 | `05.amr/abricate/{sample}/AMR_summary.txt` | all four |
-| `05.amr/abricate/abricate_databases.tsv` (ABRicate's version and the date of its copy of each database) | all four |
+| `05.amr/abricate/abricate_databases.tsv` (ABRicate's version and every database it ships, each with its number of sequences and the day ABRicate's copy was indexed) | all four |
 | `05.amr/mapping/{sample}/{sample}_CARD_report.tsv` | `illumina`, `hybrid` |
 | `05.amr/mapping/{sample}/{sample}_covstats.tsv` | `illumina`, `hybrid` |
 | `05.amr/mapping/{sample}/{sample}_AMR_legend.tsv` | `illumina`, `hybrid` |
