@@ -22,7 +22,8 @@
 #                          releases the installed tools are made for.
 #                          Deliberately does NOT use Snakemake's workdir: — the
 #                          OUT block says why.
-# 3a. Resources          : CPUS, RAM, capped_cpus().
+# 3a. Resources          : CPUS, RAM, capped_cpus(); parameters.nt_version, and
+#                          the check that blast_db holds that BLAST database.
 # 3b. Capability flags   : HAS_SHORT_READS / HAS_LONG_READS / HAS_READS /
 #                          IS_HYBRID — what every downstream gate branches on.
 # 4.  Stage layout       : the numbered output directories, plus the one
