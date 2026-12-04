@@ -552,12 +552,17 @@ if CHECKVDB:
 # --forcerun, an interrupted job) would wipe it for everyone using it.
 #
 # With links.checkv_link empty, CheckV downloads its own default database and is
-# responsible for its own integrity. With a link set, the .tar.gz AND its .sha256
-# are fetched, the hash must match or the rule hard-fails (same discipline as
-# dbCAN's cazyme_db_download — a truncated or tampered download must never be
-# silently extracted), and the archive is then extracted and its DIAMOND index
-# built. The link, the .sha256 URL and the derived folder id (CHECKV_DB_ID) are all
-# resolved in 00_common.smk.
+# responsible for its own integrity; its downloader deletes the archive once it
+# has unpacked it. With a link set, the .tar.gz AND its .sha256 are fetched, the
+# hash must match or the rule hard-fails (same discipline as dbCAN's
+# cazyme_db_download — a truncated or tampered download must never be silently
+# extracted), and the archive is then extracted, deleted and its DIAMOND index
+# built. The archive is deleted because nothing reads it once it is unpacked, and
+# it would otherwise take about 1.7 GB in every output folder; the small .sha256
+# file stays. Either way no archive stays in the folder: it holds the unpacked
+# database and its DIAMOND index, about 6.4 GB for checkv-db-v1.5. The link, the
+# .sha256 URL and the derived folder id (CHECKV_DB_ID) are all resolved in
+# 00_common.smk.
 #
 # CheckV is permissively licensed (LBNL BSD, commercial use OK), so running it on
 # every path imposes nothing on the user — unlike geNomad.
@@ -611,6 +616,15 @@ if not CHECKVDB:
                 fi
 
                 tar -xzvf "$TAR" -C {output.checkv_db} >> {log} 2>&1
+
+                # Delete the downloaded archive, as CheckV's own downloader does in
+                # the branch above. It is verified and unpacked, so nothing needs
+                # it any more, and keeping it would cost about 1.7 GB in every
+                # output folder. Snakemake runs this shell text in bash's strict
+                # mode (set -euo pipefail: stop at the first command that fails),
+                # so this line is reached only when tar succeeded.
+                rm -f "$TAR"
+
                 diamond makedb \
                   --in {output.checkv_db}/{params.db_id}/genome_db/checkv_reps.faa \
                   --db {output.checkv_db}/{params.db_id}/genome_db/checkv_reps \

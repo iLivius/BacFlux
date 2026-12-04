@@ -170,11 +170,11 @@ same output directory across runs of a project and they are downloaded once.
 |---|---|---|---|
 | PhiX | `01.reads/phix/` (kept: the genome, and the Bowtie2 index the first run builds from it, about 8 MB) | `links.phix_link` | `illumina`, `hybrid` — **required** |
 | CARD | `05.amr/card_db/` (kept, about 50 MB) | `links.card_link` | `illumina`, `hybrid` — **required** unless `directories.card_db` is set |
-| dbCAN | `04.annotation/dbcan/<version>/` | `links.dbcan_link` | all |
-| antiSMASH | `04.annotation/antismash/databases/` | — (its own downloader) | all |
-| CheckV | `07.phages/checkv_db/` | `links.checkv_link` | all |
-| VirSorter2 | `07.phages/vs2_db/` | — (`virsorter setup`) | unless `phage.caller: genomad` |
-| geNomad | `07.phages/genomad_db/` | `links.genomad_link` + `genomad_md5` | only when `phage.caller: genomad` |
+| dbCAN | `04.annotation/dbcan/<version>/` (about 4.6 GB) | `links.dbcan_link` | all |
+| antiSMASH | `04.annotation/antismash/databases/` (about 9.4 GB) | — (its own downloader) | all |
+| CheckV | `07.phages/checkv_db/` (about 6.4 GB) | `links.checkv_link` | all |
+| VirSorter2 | `07.phages/vs2_db/` (about 9.8 GB) | — (`virsorter setup`) | unless `phage.caller: genomad` |
+| geNomad | `07.phages/genomad_db/` (about 1.5 GB) | `links.genomad_link` + `genomad_md5` | only when `phage.caller: genomad` |
 | Baktfold (about 22 GB, with the ProstT5 model) | `04.annotation/baktfold/databases/` | — (`baktfold install`) | only when `baktfold.run` or `traits.run` is true; the trait profile uses its ProstT5 model |
 | EcoFoldDB v2.0 (a 0.57 GB archive, about 0.8 GB unpacked) | `04.annotation/traits/databases/` | `links.ecofolddb_link` + `ecofolddb_md5` | only when `traits.run: true` |
 | NCBI UniVec build 10.1 (about 1.7 MB; only its 151 Illumina records are kept) | `02.assembly/adapter_lists/` | `links.univec_link` + `univec_sha256` | all, for the [adapter screen](../analysis/assembly-qc.md#adapter-screen-blast); both keys are optional and default to build 10.1 |
@@ -321,8 +321,14 @@ reproducible, so check each provider for a newer release when you start a new pr
 take about 530 GB with the full Bakta database and about 450 GB with the light one,
 mostly `core_nt` and GTDB; actual usage depends on the nucleotide database release.
 The light Bakta database costs some annotation depth. The databases BacFlux fetches
-into `output_dir` add about 20 GB, before any analysis output, and Baktfold's database
-about 22 GB more when `baktfold.run` or `traits.run` is true.
+into `output_dir` add about 30 GB with the default phage caller, VirSorter2, and about
+22 GB with `phage.caller: genomad`, before any analysis output (sizes in
+[What the workflow fetches for itself](#what-the-workflow-fetches-for-itself)).
+Baktfold's database adds about 22 GB when `baktfold.run` or `traits.run` is true,
+EcoFoldDB about 0.8 GB with `traits.run: true`, and the mobilome module's data sets
+up to about 0.2 GB, with all four optional layers on. A copy you already hold and name
+in a `directories.*_db` key takes almost no space there: BacFlux builds a symlink view
+of it (for CheckV, plus its rebuilt DIAMOND index, about 950 MB).
 
 ## Next
 

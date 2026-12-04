@@ -413,8 +413,10 @@ rule secondary_metabolites_analysis:
 #       stops if the two differ, so a truncated or tampered download can never be
 #       extracted quietly. The stop writes into the log which file failed, both
 #       checksums and what to do next. Only on a match does it extract
-#       (flattening the top-level directory) and write the verified hash into the
-#       sentinel.
+#       (flattening the top-level directory), delete the archive and write the
+#       verified hash into the sentinel. The archive is deleted because nothing
+#       reads it once it is unpacked, and it would otherwise take about 1.8 GB in
+#       every output folder; the small .sha256 file it was checked against stays.
 # Produces:
 #   dbcan_db       = DBCAN_DB_DIR, the extracted database. Its version folder name
 #                    is DERIVED FROM links.dbcan_link in 00_common.smk
@@ -488,6 +490,13 @@ if not DBCANDB:
 
             # extract (flatten top-level directory)
             tar -xzf "$TAR" -C "{output.dbcan_db}" --strip-components=1 >> "{log}" 2>&1
+
+            # Delete the downloaded archive. It is verified and unpacked, so nothing
+            # needs it any more, and keeping it would cost about 1.8 GB in every
+            # output folder. Snakemake runs this shell text in bash's strict mode
+            # (set -euo pipefail: stop at the first command that fails), so this
+            # line is reached only when tar succeeded.
+            rm -f "$TAR"
 
             # create sentinel containing verified checksum
             echo "$actual" > "{output.dbcan_verified}"
