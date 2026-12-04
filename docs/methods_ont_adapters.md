@@ -213,6 +213,21 @@ contig.
 
 The files in `01.reads/{sample}/ont/adapters/` exist only for ONT samples that BacFlux trimmed.
 
+`{sample}_adapter_scan.tsv` is an ordinary table: a header row (`first_read`, `last_read`,
+`reads`, `reads_with_adapter`, `reads_with_barcode_block_only`, `reads_with_mu_end_only`)
+and one row per block of 10,000 reads, the last row holding the rest.
+`{sample}_adapter_choice.tsv` and `{sample}_adapter_check.tsv` are records of one sample,
+not tables. They have no header row: each line holds a name and its value, separated by a
+tab, and the first line is `sample` with the sample's name. The choice file has 18 lines:
+`sample`, `setting`, `reads`, `reads_with_adapter`, `percent_with_adapter`,
+`reads_with_barcode_block_only`, `reads_with_mu_end_only`,
+`reads_with_barcode_without_adapter`, `percent_with_barcode_without_adapter`, `block`,
+`published_barcodes`, `second_barcode`, `trimmed_sequence`, `trimmed_length`,
+`trimmed_sequences`, `chimera_splitting`, `summary`, `note`. The check file has 6:
+`sample`, `reads`, `reads_with_adapter`, `percent_with_adapter`,
+`reads_with_end_of_trimmed_sequence` and `percent_with_end_of_trimmed_sequence`; the last
+two are `NA` when nothing longer than the adapter was trimmed.
+
 ## Public runs scanned
 
 Before trimming was added, the scan of step 1 to 5 was run on eight public bacterial ONT
