@@ -361,11 +361,18 @@ case "$WORKFLOW" in
       # here or built as a view of directories.genomad_db / vs2_db / checkv_db,
       # as described for antiSMASH above; CheckV's view also holds a DIAMOND
       # index rebuilt locally, so deleting it costs a re-index as well.
-      #
-      # The two virsorter patterns below are carried over from the v1 target
-      # list and have not been re-verified against a v2 VirSorter2 run.
       "07.phages/*_db"
-      "07.phages/virsorter/*/iter-*"                        # unverified against a v2 VirSorter2 run; harmless no-op via nullglob if absent
+
+      # VirSorter2's working folders, inside each sample's virsorter/ folder.
+      # iter-0/ holds its gene calls, its HMM search tables and the files of its
+      # per-viral-group classifiers (the pattern takes any iter-* folder), and
+      # log/ holds the logs of its internal steps. VirSorter2 2.2.4 writes both
+      # in every run, and no BacFlux step reads them afterwards. The results
+      # stay beside them, in the final-viral-* files: CheckV reads
+      # final-viral-combined.fa, and the workbooks read final-viral-boundary.tsv.
+      # With phage.caller: genomad there is no virsorter/ folder, and nullglob
+      # (set below) turns both patterns into nothing.
+      "07.phages/virsorter/*/iter-*"
       "07.phages/virsorter/*/log"
 
       # Mobilome module (08.mobilome): shared model and database directories,
