@@ -185,7 +185,10 @@ copyright Illumina, Inc.
 
 `phix_link` and `card_link` ship empty and are required in the two modes that have
 short reads, `card_link` only when `directories.card_db` is empty. An unset one stops
-the run at parse time, naming the key.
+the run at parse time, naming the key. BacFlux checks no checksum for the PhiX and
+CARD downloads. A cut-off or damaged file still stops the run, because both formats
+carry their own checks: `bowtie2-build` stops on a damaged gzip file and `tar` on a
+damaged bzip2 archive.
 
 Two defaults point at Zenodo mirrors rather than the publisher's own host: CheckV's
 official database lives on `portal.nersc.gov`, as does geNomad's downloader, and
@@ -309,6 +312,10 @@ its `.nin` file for a database in one volume, or the run stops. The databases
 themselves are not opened, so a copy that is incomplete surfaces only when its tool
 runs. A dry run that reaches the job table means the plan is sound, not that every
 database is complete.
+
+**BacFlux does not check how old a database is.** Beyond the two release checks
+above, the release you use is your choice and part of what makes a result
+reproducible, so check each provider for a newer release when you start a new project.
 
 **Disk.** The five databases under [The five you download](#the-five-you-download)
 take about 530 GB with the full Bakta database and about 450 GB with the light one,
