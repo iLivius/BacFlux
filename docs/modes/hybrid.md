@@ -177,7 +177,12 @@ directories beside it. With Medaka off, stage `03` holds a `skipped.txt` instead
 
 ## What it writes
 
-Everything `illumina` and `nanopore` write, plus:
+Everything `illumina` and `nanopore` write, with two differences, plus the files below.
+`02.assembly/{sample}/contigs_filt.fasta` is the filtered Illumina SPAdes draft that the
+contamination screen reads. Its contigs are not those of the delivered genome, so the two
+files cannot be compared contig by contig. The decontaminated assembly is
+`contaminants/contigs_sel.fasta`, the Illumina comparator, so `nanopore`'s
+`contaminants/assembly_decontam.fasta` is not written.
 
 | Path | Contents |
 |---|---|

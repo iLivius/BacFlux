@@ -166,7 +166,7 @@ What it is differs by mode:
 | `illumina` | the decontaminated SPAdes assembly — decontamination *is* the last assembly step | `contigs_filt.fasta`, the pre-decontamination draft |
 | `contigs` | the decontaminated input assembly | `contigs_filt.fasta` |
 | `nanopore` | the Medaka consensus of the decontaminated, reoriented Flye assembly | `contaminants/assembly_decontam.fasta` |
-| `hybrid` | the Oxford Nanopore assembly after Medaka and Polypolish | `contaminants/contigs_sel.fasta`, the decontaminated Illumina assembly, kept as the QC comparator and as Snippy's reference |
+| `hybrid` | the Oxford Nanopore assembly after Medaka and Polypolish | `contaminants/contigs_sel.fasta`, the decontaminated Illumina assembly, kept as the QC comparator and as Snippy's reference; and `contigs_filt.fasta`, the filtered Illumina draft the contamination screen read. Neither shares contigs with the delivered genome. |
 
 Set `parameters.{nanopore,hybrid}.medaka_model: false` and the consensus step drops out
 of the last two rows: `nanopore` then delivers the decontaminated reoriented assembly as
