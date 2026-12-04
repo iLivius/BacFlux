@@ -470,13 +470,23 @@ so Snakemake compares only file timestamps for the results already there.
 
 ## When a QC tool fails
 
-Four tools produce reports that nothing else in the workflow reads: QUAST
-(assembly metrics), Qualimap (read-mapping quality), NanoPlot (long-read QC) and
-CheckV (prophage grading). MultiQC gathers what they wrote; no analysis step
-depends on them. So if one of them crashes on a sample, the rule finishes
-anyway: it creates its output directory first, lets the tool fail, and writes a
-note beginning `NOTE:` into that sample's log under `logs/`. The run carries on,
-and that sample simply has no section for that tool in the MultiQC report.
+Three tools produce reports that nothing else in the workflow reads: QUAST
+(assembly metrics), Qualimap (read-mapping quality) and NanoPlot (long-read QC).
+MultiQC gathers what they wrote; no analysis step depends on them. So if one of
+them crashes on a sample, the rule finishes anyway: it creates its output directory
+first, lets the tool fail, and writes a note beginning `NOTE:` into that sample's log
+under `logs/`. The run carries on, and that sample simply has no section for that
+tool in the MultiQC report.
+
+CheckV (prophage grading) is handled the same way, but its table is read by the
+per-strain workbooks, not by MultiQC. If CheckV crashes on a sample, `viral_quality`
+writes a header-only `quality_summary.tsv` (the same file a genome with no viral
+call gets), adds a `NOTE:` to `logs/viral_quality_{sample}.log`, and the run carries
+on. In the workbooks, every gene inside a region the phage caller found then reads
+`uncertain` in the `phage` column, with the reason "which CheckV did not assess",
+and the AMR workbook's `Viral_regions` sheet gives `not assessed by CheckV` as the
+region's quality. So a CheckV failure shows in that log and in those answers, never
+as a missing MultiQC section.
 
 The reverse is deliberate too. CheckM, the genome-staging step and the
 assembly-depth step look like QC but feed later rules — GTDB-Tk, QUAST itself,

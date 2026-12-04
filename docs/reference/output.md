@@ -336,7 +336,7 @@ holds as well as this one.
 |---|---|
 | `virsorter/{sample}/` | *Default.* VirSorter2's calls at a deliberately loose score cutoff of 0.5; the file CheckV grades is `final-viral-combined.fa`. |
 | `genomad/{sample}/` | *Only when opted in.* One geNomad run produces both the virus calls (`contigs_final_summary/contigs_final_virus.fna`) and the plasmid calls (`contigs_final_summary/contigs_final_plasmid_summary.tsv`) that stage `06`'s concordance table needs. |
-| `checkv/{sample}/quality_summary.tsv` | **The phage deliverable.** Completeness, contamination and a quality tier per predicted viral sequence. A genome with no viral calls gets a header-only file rather than a failed run. |
+| `checkv/{sample}/quality_summary.tsv` | **The phage deliverable.** Completeness, contamination and a quality tier per predicted viral sequence. A genome with no viral calls gets a header-only file rather than a failed run. So does a sample on which CheckV failed; `logs/viral_quality_{sample}.log` says which. |
 | `vs2_db/`, `genomad_db/`, `checkv_db/` | The caller's and CheckV's databases. Each is either downloaded here or built as a symlink view of a copy you already hold — BacFlux only ever reads your copy. |
 
 See [Prophages](../analysis/phages.md).
