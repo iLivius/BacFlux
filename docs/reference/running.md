@@ -497,6 +497,18 @@ For other runtime failures, `--keep-going` (`-k`) lets independent jobs continue
 sample's job fails, the other samples keep running to completion instead of the
 whole batch stopping. Fix the one sample, then resume with `--rerun-incomplete`.
 
+The run-wide outputs, `09.report/multiqc_report.html` and, with `traits.run: true`,
+`09.report/traits_summary.tsv`, need every sample, so they are made only once all
+samples have finished. To get them for the other samples while one is being fixed,
+move all of that sample's input files out of the input folders and run again: its R1
+and R2 files in `illumina`; those and its ONT file in `hybrid`, where a sample with
+reads of only one kind stops the run; its ONT file in `nanopore`; its FASTA in
+`contigs`. Only the run-wide steps run. When the sample is fixed, put its files back
+with `mv` (or `cp -p`), not a plain copy, and run again to add it. A plain copy gives
+the files a new modification time, and since Snakemake by default redoes a job whose
+input is newer than its output, it would redo every step that sample had already
+finished.
+
 ## What survives between runs
 
 | Kept where | Contents | Cost of deleting it |
