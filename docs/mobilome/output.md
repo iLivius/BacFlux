@@ -57,7 +57,7 @@ Straight from AMRFinderPlus, which is why these columns exist rather than ABRica
 | `mge_name` | its curated name, when a naming layer supplied one |
 | `named_element`, `named_element_type` | a curated transposon or integron **containing** the gene, kept when a higher tier is assigned |
 | `distance_bp` | the **measured** distance to that element. 0 when the gene is inside it |
-| `orientation` | the element's strand relative to the gene's: `same` / `opposite` |
+| `orientation` | for an IS context only (`mge_context` `is_adjacent` or `composite`): the IS copy's strand relative to the gene's, `same` or `opposite`, taken from the left-hand copy of a composite; `unknown` when ISEScan or AMRFinderPlus gave no strand; `NA` for every other context |
 
 ### The insertion-sequence evidence
 
@@ -74,7 +74,7 @@ Straight from AMRFinderPlus, which is why these columns exist rather than ABRica
 
 | Column | Contents |
 |---|---|
-| `plasmid_mobility` | `conjugative` / `mobilisable` / `non_mobilisable` / `unknown`, from Platon |
+| `plasmid_mobility` | `conjugative` / `mobilisable` / `non_mobilisable` / `unknown`, from Platon; `NA` when the gene's contig is not called plasmid |
 | `mobility_evidence` | Platon's own gene counts, passed through verbatim |
 | `relaxase_type` | e.g. `MOBH`, `MOBF` — CONJscan's typing |
 | `mpf_type` | the mating-pair apparatus type, e.g. `F`, `T` |
