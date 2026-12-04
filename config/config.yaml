@@ -28,8 +28,9 @@
 # expect. Other paths are read against the workflow's launch directory, not
 # output_dir: input.*_dir and the five required databases are used as written,
 # and a database copy you already hold (the optional directories.*_db keys) is
-# made absolute before BacFlux links it into the output folder. Give them as
-# absolute paths unless you're sure what they're relative to.
+# made absolute before BacFlux links it into the output folder.
+# directories.tmp_dir is made absolute too, with any link in it kept as written.
+# Give them as absolute paths unless you're sure what they're relative to.
 
 # REQUIRED. Which pipeline to run. Selects rules/<mode>/*.smk and the matching
 # sample-discovery logic.
@@ -44,10 +45,20 @@ input:
   contigs_dir:  ""             # REQUIRED [contigs]         — expects {sample}.<fasta|fa|fna>
                                # (<ext> = fastq | fq | fastq.gz | fq.gz)
 
-# Reference databases (user-downloaded) and the output directory. Required for
-# every mode.
+# Reference databases (user-downloaded), the output directory and the folder for
+# temporary files. Required for every mode, except the keys marked OPTIONAL.
 directories:
   output_dir: ""               # all results are written here (created if absent)
+  tmp_dir:    ""               # OPTIONAL — the folder for the tools' temporary files. Used in
+                               #   this order: Snakemake's --default-resources tmpdir=, if given;
+                               #   this key; TMPDIR, when your shell sets it to a folder other
+                               #   than /tmp; otherwise <output_dir>/tmp. Its full path may have
+                               #   at most 75 characters, a letter with an accent counting two or
+                               #   more; BacFlux stops at start-up otherwise, as CheckM, GTDB-Tk
+                               #   and Flye make a socket file in it, and Linux limits a socket
+                               #   path to 107 characters. A relative path is made absolute, with
+                               #   any link in it kept.
+                               #   Example: /path/to/short_tmp
   bakta_db:   ""               # Bakta database (also holds amrfinderplus-db/)
   blast_db:   ""               # NCBI nucleotide BLAST database folder: the database's files
                                #   (core_nt.nal and the core_nt.NN.* volumes, or the same for

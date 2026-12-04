@@ -53,6 +53,7 @@ it, before any job starts.
 |---|---|
 | `input.illumina_dir`, `nanopore_dir`, `contigs_dir` | `[BacFlux] input.contigs_dir is not an existing directory: '/no/such/dir'` |
 | `directories.output_dir`, and the five databases you provide, left empty | `[BacFlux] directories.bakta_db is missing or empty, but every run needs it. …` |
+| `directories.tmp_dir`, or the `TMPDIR` or `<output_dir>/tmp` used in its place, with a path longer than 75 bytes | `[BacFlux] The folder for temporary files, '/path/to/…/tmp' (the default: …), is 82 bytes long, but it may have at most 75. …` ([what to do](#bacflux-stops-the-folder-for-temporary-files-is-too-long)) |
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | `[BacFlux] directories.platon_db is '/data/db/platon', but it has no 'mps.dmnd'. Point it at the Platon database folder (db/ in Platon's archive) …` |
 | `directories.bakta_db` holding another Bakta database version | `[BacFlux] directories.bakta_db is '/path/to/bakta/db', whose version.json gives database version 5, but the Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs database version 6.x, …` |
 | `directories.gtdbtk_db` holding an older GTDB release | `[BacFlux] directories.gtdbtk_db is '/path/to/release226', whose metadata/metadata.txt names the GTDB release 'r226', older than r232. GTDB-Tk 2.7.2, the version BacFlux installs (workflow/envs/gtdbtk.yaml), fails on an older release at the taxonomy step …` |
@@ -121,6 +122,63 @@ workflow download that archive.
     plasmid answers are `not_assessed`. The BLAST volumes themselves are not checked
     either: the `.nal` or `.nin` file is enough. What each database should contain,
     and which releases fit, is on [Reference databases](getting-started/databases.md).
+
+## BacFlux stops: the folder for temporary files is too long
+
+!!! warning "Symptom"
+
+    The run, or the dry run, stops at start-up, just after the line naming the
+    phage caller, with one long line (wrapped here):
+
+    ```text
+    [BacFlux] The folder for temporary files,
+    '/path/to/project_space/bacterial_genomes/results_2026_spring_strain_collection/tmp'
+    (the default: directories.tmp_dir is empty, and TMPDIR is not set or is /tmp), is
+    82 bytes long, but it may have at most 75. CheckM, GTDB-Tk and Flye make a socket
+    file in it (a file through which their processes talk to each other) whose path is
+    32 bytes longer, Linux accepts a socket path of at most 107 bytes, and they would
+    stop with 'AF_UNIX path too long', hours into the run. Set directories.tmp_dir in
+    your config to a folder whose full path has at most 75 bytes, on a disk with room
+    for temporary files; or leave directories.tmp_dir empty and export TMPDIR as such
+    a folder before starting Snakemake (TMPDIR=/tmp is not used). A plain letter,
+    digit or / is one byte; a letter with an accent counts two or more.
+    ```
+
+**Cause.** The tools write their temporary files in one folder, the first of:
+Snakemake's `--default-resources tmpdir=`, `directories.tmp_dir`, a `TMPDIR` other
+than `/tmp`, and `<output_dir>/tmp`. The message names it and says which one it is
+([Temporary files](reference/running.md#temporary-files)). CheckM, GTDB-Tk and
+Flye make a socket file there, through which their processes talk to each other,
+at a path 32 bytes longer than the folder's, and Linux accepts a socket path of at
+most 107 bytes. With a folder longer than 75 bytes they would stop with
+`OSError: AF_UNIX path too long`, hours into the run, and CheckM runs in every
+mode, so BacFlux stops before any job starts (the check below `_temporary_folder`
+in `00_common.smk`). The usual cause is a deep output folder: the default,
+`<output_dir>/tmp`, is 4 characters longer than the output folder as it is once
+links are followed, so it fits only when that has at most 71.
+
+**Fix.** Give a folder whose full path has at most 75 characters, on a disk with
+room for temporary files; a letter with an accent counts two or more. Either set
+it in your config:
+
+```yaml
+directories:
+  tmp_dir:    "/path/to/short_tmp"
+```
+
+or leave `directories.tmp_dir` empty and export it before starting Snakemake:
+
+```bash
+export TMPDIR=/path/to/short_tmp
+```
+
+`TMPDIR=/tmp` is not used. A short link to a deep folder works too, because a link
+in `tmp_dir` or in `TMPDIR` is kept as written. Changing the folder re-runs nothing.
+
+When Snakemake's `--default-resources` names a `tmpdir`, BacFlux leaves that folder
+to Snakemake and does not check it. A folder that is too long then shows only as
+the tool's own error in the log of the step, `OSError: AF_UNIX path too long`, and
+the fix is the same: a shorter folder.
 
 ## Out of memory
 

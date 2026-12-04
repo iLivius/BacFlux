@@ -86,9 +86,15 @@ Neither is wrong, but only one of them is usually what you meant. BacFlux expand
 `output_dir` to an absolute form for you, so it behaves predictably once set. It
 does the same for a database you already hold (the optional `directories.*_db`
 keys, such as `checkv_db`), because it links that copy into the output folder,
-and a link needs the full path. The rest (`input.*_dir`, the five required
-databases, the decontamination file paths) are used exactly as written. Give all
-of them as absolute paths unless you are certain.
+and a link needs the full path. It does so, too, for `directories.tmp_dir`, the
+folder for temporary files, and for a `TMPDIR` used in its place, but keeps any
+link in them as written, so a short link to a deep folder keeps the path short.
+Any link in `output_dir` is followed, though, and the default folder for
+temporary files, `<output_dir>/tmp`, is built from the result, so its length is
+that of the real output folder plus 4 characters (see
+[Temporary files](running.md#temporary-files)). The rest (`input.*_dir`, the five
+required databases, the decontamination file paths) are used exactly as written.
+Give all of them as absolute paths unless you are certain.
 
 ## SPAdes k-mer sizes
 
@@ -154,6 +160,7 @@ the file lists the keys:
 | Illumina samples | every R1 has its R2 | Stops naming the missing mate |
 | hybrid samples | present in both input directories | Stops listing samples missing from either side |
 | `directories.output_dir` | set: not missing, blank or `""` | Stops naming the key |
+| `directories.tmp_dir`, or the `TMPDIR` or `<output_dir>/tmp` used in its place | the full path of the folder for temporary files has at most 75 bytes: 75 plain letters, digits and signs such as `/` and `_`, a letter with an accent counting two or more; `tmp_dir` is not a bare `on`/`off`. Not checked when Snakemake's `--default-resources` names a `tmpdir` | Stops naming the folder, where it came from and its length, and says how to give a shorter one ([why](running.md#temporary-files)) |
 | `directories.bakta_db`, `blast_db`, `eggnog_db`, `gtdbtk_db`, `platon_db` | set; an existing directory; holding a file only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggnog.db` (eggNOG), `metadata/metadata.txt` (GTDB-Tk), `mps.dmnd` (Platon) | Stops naming the key and, for a folder without that file, the file it looked for |
 | `directories.bakta_db` | its `version.json` gives database version 6, the version the installed Bakta 1.12.1 needs; an empty file, as in the dry-run stubs, is not read | Stops naming the version it found, or saying why the file cannot be read |
 | `directories.gtdbtk_db` | its `metadata/metadata.txt` names GTDB release `r232`, the release the installed GTDB-Tk 2.7.2 is made for; an empty file is not read | An older release: stops, naming it and saying why GTDB-Tk 2.7.2 cannot use it. A newer release, or a file whose release cannot be read: prints a `[BacFlux] WARNING` naming the release it found, or saying why it cannot be read; the run goes on |
@@ -321,6 +328,7 @@ locus tags.
 ```yaml
 directories:
   output_dir: ""
+  tmp_dir:    ""               # optional: the folder for temporary files
   bakta_db:   ""
   blast_db:   ""
   eggnog_db:  ""
@@ -333,7 +341,8 @@ directories:
 
 | Key | What it does | Notes |
 |---|---|---|
-| `output_dir` | Root for every result and log, plus every database the workflow downloads for itself | Created if absent. May be relative: it is resolved to an absolute path automatically. Must be set: left empty, it stops the run instead of putting the results in the folder Snakemake was started from. |
+| `output_dir` | Root for every result and log, plus every database the workflow downloads for itself | Created if absent. May be relative: it is resolved to an absolute path automatically, any link in it followed. Must be set: left empty, it stops the run instead of putting the results in the folder Snakemake was started from. |
+| `tmp_dir` | *Optional.* The folder for the tools' temporary files | Used unless Snakemake's `--default-resources` names a `tmpdir`. Left empty, the steps get `TMPDIR` when your shell sets it to a folder other than `/tmp`, and `<output_dir>/tmp` otherwise. Its full path may have at most 75 characters, a letter with an accent counting two or more, or the run stops at start-up: CheckM, GTDB-Tk and Flye make a socket file in it, and Linux limits a socket path to 107. May be relative: it is made absolute against the folder you launch from, any link in it kept. Snakemake creates the folder if it is missing. See [Temporary files](running.md#temporary-files). |
 
 Reusing one output directory across runs is what stops the self-downloaded
 databases being fetched again. Conda environments do **not** live here: Snakemake

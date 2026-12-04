@@ -75,6 +75,7 @@ execution, model downloads or the contents of every database:
 | `mode` missing, or not one of the four | where `MODE` is set |
 | `phage.caller` that is neither `genomad` nor `virsorter2` | where `PHAGE_CALLER` is set |
 | `directories.output_dir`, or one of the five databases you provide, missing or empty | `_required_directory_setting()` |
+| a folder for temporary files whose path is longer than 75 bytes, or a `directories.tmp_dir` written as a bare `on`/`off` ([Temporary files](#temporary-files)) | `_temporary_folder()`, and the length check below it (`TMP_DIR_MAX_BYTES`) |
 | one of those five databases that is not a directory, or holds something other than that database | `_required_database_dir()` |
 | a Bakta database whose `version.json` gives another database version than 6, or cannot be read | `_bakta_db_release_problem()` |
 | a GTDB-Tk database whose `metadata/metadata.txt` names a GTDB release older than R232, which the installed GTDB-Tk 2.7.2 cannot use | `_gtdbtk_db_release_problem()` |
@@ -115,6 +116,7 @@ it costs nothing and catches a config you did not mean to run:
 ```text
 Mode: contigs — Downstream analysis of bacterial whole-genome assemblies.
 Phage caller: virsorter2 (default). Plasmid stage: Platon-only (geNomad off).
+Temporary files go to '/path/to/results/tmp' (the default: directories.tmp_dir is empty, and TMPDIR is not set or is /tmp).
 Decontamination mode: auto (auto_vote=bp, discard_no_hit=true).
 Using CheckV database from link: 'https://zenodo.org/records/21510554/files/checkv-db-v1.5.tar.gz' (db_id='checkv-db-v1.5').
 Sample BAA-2146 will be processed.
@@ -306,6 +308,73 @@ Without the flag the run still works; eggNOG concurrency then falls back to the
 `--cores` bound instead of the RAM one, which is how a machine with 64 GB ends up
 running two 42 GB jobs at once. Setting `dbmem: true` with `ram_gb` below 42 is
 refused at parse time rather than allowed to fail on the first job.
+
+## Temporary files
+
+Many tools write scratch files while they run and delete them when they finish:
+GTDB-Tk, CheckM, Bakta, Platon, antiSMASH, geNomad and MultiQC among them. They
+put them in the folder that the environment variable `TMPDIR` names, or in `/tmp`
+when it names none. `/tmp` usually sits on the small disk the operating system
+works from, so a run of several genomes can fill it, and with it the computer.
+BacFlux therefore gives every step the first of these folders:
+
+| | Folder | Used when |
+|---|---|---|
+| 1 | the folder Snakemake's `--default-resources tmpdir=<folder>` names | that option is given; BacFlux then leaves the folder, and its length, to Snakemake |
+| 2 | `directories.tmp_dir` | it is set in the config |
+| 3 | `TMPDIR` | your shell, or a cluster scheduler for one of its jobs, sets it to a folder other than `/tmp` |
+| 4 | `<output_dir>/tmp` | none of the above |
+
+`TMPDIR=/tmp` is passed over, and so is `/tmp/`, because `/tmp` is the folder
+this choice is meant to keep free; an empty `TMPDIR` counts as not set.
+Snakemake's `--set-resources <rule>:tmpdir=<folder>` still gives one rule a folder
+of its own. Snakemake creates the folder, if it is missing, when the first step
+starts, and hands it to the commands of every step as `TMPDIR` (and as `TMP`,
+`TEMP` and `TEMPDIR`). The header printed at start-up names it, and says which of
+the four it is:
+
+```text
+Temporary files go to '/path/to/results/tmp' (the default: directories.tmp_dir is empty, and TMPDIR is not set or is /tmp).
+```
+
+Changing the folder re-runs nothing.
+
+**At most 75 characters.** CheckM, GTDB-Tk and Flye make a socket file in the
+folder, a file through which their processes talk to each other, at a path 32
+characters longer than the folder's. Linux accepts a socket path of at most 107
+characters, and on a longer one those tools stop with `AF_UNIX path too long`,
+hours into the run. BacFlux therefore checks the folder at start-up, in a dry run
+too, and stops when its full path is longer than 75 characters, counted as bytes
+the way Linux counts them: a plain letter, digit or `/` is one byte, a letter with
+an accent two or more
+([the message](../troubleshooting.md#bacflux-stops-the-folder-for-temporary-files-is-too-long)).
+The default, `<output_dir>/tmp`, adds 4 characters to the output folder as it is
+once links are followed, so that folder may have at most 71. With a deeper output
+folder, set `directories.tmp_dir` to a short folder on a disk with room, or leave
+it empty and export a short `TMPDIR` before starting Snakemake:
+
+```bash
+export TMPDIR=/path/to/short_tmp
+snakemake --sdm conda --cores 24 --configfile config/config_custom.yaml
+```
+
+A link in `tmp_dir` or in `TMPDIR` is kept as written, so a short link to a deep
+folder keeps the path short. The check is not made when `--default-resources`
+names a `tmpdir`.
+
+**What does not use the folder.** Whichever folder is chosen, some temporary files
+still go to the computer's own:
+
+- Java tools, Qualimap and BBMap: Java takes its folder from a setting of its own,
+  `java.io.tmpdir`, which is `/tmp` on Linux whatever `TMPDIR` says;
+- conda, while Snakemake builds the environments: it uses the `TMPDIR` of the
+  shell you start Snakemake from, or `/tmp`;
+- Snakemake itself, in the same way: a small folder it makes at start-up, and the
+  files of the solver (PuLP) with which its scheduler picks the jobs to start.
+
+How much room the temporary files of a run need has not been measured. Give the
+folder a disk with plenty of free space; by default that is the disk of the
+output folder.
 
 ## Resuming an interrupted run
 
@@ -679,6 +748,18 @@ On many clusters, project storage and the home directory provide these shared pa
   package cache there too.
 - Launch every run of a project from the same folder: the environments, and the
   records of what is up to date, are tied to the launch folder and the prefix.
+
+**Temporary files** need no shared folder. With `directories.tmp_dir` empty, the
+steps of a job use the `TMPDIR` the scheduler gives that job, often a folder on
+the node's own fast disk, unless it is `/tmp`; without one, they use
+`<output_dir>/tmp` ([Temporary files](#temporary-files)). With `tmp_dir` set,
+every job uses that folder, and Snakemake creates it on the node if it is missing.
+The length check is made again in each job, on the folder that job gets. If it
+stops the run at start-up, on the login node or in the batch job, set
+`directories.tmp_dir`, or export a short `TMPDIR` before starting Snakemake. A
+share mounted over SMB/CIFS usually cannot hold the socket files that CheckM,
+GTDB-Tk and Flye make in the folder; if the output folder is on one, set
+`directories.tmp_dir` to a folder on a local disk.
 
 ## Cleaning up a finished project
 

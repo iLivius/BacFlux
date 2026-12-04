@@ -124,6 +124,13 @@ def test_report_dag_and_cli_matrix(tmp_path, input_config, report_parser,
     config["traits"]["run"] = traits
     output_root = tmp_path / "output with spaces"
     config["directories"]["output_dir"] = str(output_root)
+    # A short folder for the tools' temporary files. Without it the folder would be
+    # the TMPDIR of whoever runs the test, or <output_dir>/tmp inside pytest's
+    # tmp_path, and the start-up check, which stops a run whose folder has a path
+    # longer than 75 bytes, would stop the dry run wherever those are deep. The path
+    # cannot be created, which does not matter: a dry run creates no folder
+    # (TMP_DIR_FOR_TESTS in test_config_yaml_booleans.py says more).
+    config["directories"]["tmp_dir"] = config_tests.TMP_DIR_FOR_TESTS
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(config, sort_keys=False))
     targets = [str(output_root / "10.workbooks/SAMPLE1_amr.xlsx")]

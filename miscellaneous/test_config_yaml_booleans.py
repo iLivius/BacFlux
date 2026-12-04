@@ -76,6 +76,17 @@ for another flow cell prints a warning and the dry run still succeeds, a model f
 the same flow cell prints nothing, and reads whose headers name no basecaller
 model are not checked. These tests write one small tagged FASTQ of their own.
 
+The folder for the tools' temporary files gets tests of its own. BacFlux chooses it
+in this order: Snakemake's --default-resources tmpdir=, directories.tmp_dir, the
+TMPDIR of the shell unless it is /tmp, and <output_dir>/tmp; the dry run shows the
+folder each planned job gets, as tmpdir= on its resources: line. A folder whose
+path is longer than 75 bytes stops the run (bytes, not letters: a letter with an
+accent counts two or more), and so does tmp_dir written as a bare off; a tmpdir
+named with --default-resources is left to Snakemake, unchecked. Every other test
+runs with directories.tmp_dir set to a short path that cannot be created
+(TMP_DIR_FOR_TESTS), so the length check passes wherever the test's temporary
+directory is, also when TMPDIR names a deep folder; a dry run never creates it.
+
 Snakemake is looked for next to the Python running the tests, then on PATH; the
 tests are skipped when it is not found. Each dry run takes about a second.
 Run with:
@@ -103,6 +114,16 @@ TEMPLATE = os.path.join(REPO, "config", "config.yaml")
 # safe form and not the mistake this test is about, so the word is put into the
 # file text afterwards instead.
 BARE_WORD_SLOT = "BARE_WORD_SLOT"
+
+# The folder for the tools' temporary files that every dry run of these tests is
+# given in directories.tmp_dir. The start-up code stops a run whose folder for
+# temporary files has a path longer than 75 bytes (00_common.smk, right after OUT).
+# Without this setting the folder would be the TMPDIR of whoever runs the tests, or
+# <output_dir>/tmp inside the test's temporary directory, and either can be longer
+# than that. This path is short, and it cannot be created (there is no /nonexistent
+# folder, and only the root user could make one), which does not matter: a dry run
+# creates no folder. Also used by test_final_report_integration.py.
+TMP_DIR_FOR_TESTS = "/nonexistent/bacflux_tmp"
 
 # Every number key in the shipped template, by its dotted name. Each one must stop
 # the run on a bare on/off. ConfigNumberKeyListTest checks this list against the
@@ -238,6 +259,11 @@ class TestConfigYamlBooleans(unittest.TestCase):
         config["input"]["illumina_dir"] = illumina_dir
         config["input"]["nanopore_dir"] = nanopore_dir
         config["directories"]["output_dir"] = os.path.join(root, "out")
+        # A short folder for the tools' temporary files, so that the start-up
+        # check of its length passes wherever this temporary directory is
+        # (TMP_DIR_FOR_TESTS, above, says why). The temporary-folder tests below
+        # change it.
+        config["directories"]["tmp_dir"] = TMP_DIR_FOR_TESTS
         for key, folder in cls.database_folders.items():
             config["directories"][key] = folder
         config["links"]["phix_link"] = "https://example.org/phix.fna.gz"
@@ -249,18 +275,21 @@ class TestConfigYamlBooleans(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def dry_run(self, changes, bare_word=None, extra_args=(), targets=()):
+    def dry_run(self, changes, bare_word=None, extra_args=(), targets=(), environment=None):
         """Write the base config with `changes` applied, dry-run it, return (status, output).
 
-        changes:    {dotted key: value}. A value of BARE_WORD_SLOT is replaced in the
-                    written file by `bare_word`, unquoted, e.g. `caller: off`.
-        extra_args: more Snakemake options, e.g. ["-p"] to print the shell
-                    command of every job the dry run lists.
-        targets:    what to build instead of the whole workflow, e.g.
-                    ["download_all"]. Written right after `snakemake`, because
-                    --configfile takes several values and would read a target
-                    written after it as one more config file.
-        Returns:    Snakemake's exit status and everything it printed.
+        changes:     {dotted key: value}. A value of BARE_WORD_SLOT is replaced in the
+                     written file by `bare_word`, unquoted, e.g. `caller: off`.
+        extra_args:  more Snakemake options, e.g. ["-p"] to print the shell
+                     command of every job the dry run lists.
+        targets:     what to build instead of the whole workflow, e.g.
+                     ["download_all"]. Written right after `snakemake`, because
+                     --configfile takes several values and would read a target
+                     written after it as one more config file.
+        environment: the environment variables Snakemake is started with, e.g. to
+                     set TMPDIR (environment_with, below); None gives it this
+                     process's own.
+        Returns:     Snakemake's exit status and everything it printed.
         """
         config = copy.deepcopy(self.base_config)
         for dotted_name, value in changes.items():
@@ -277,7 +306,7 @@ class TestConfigYamlBooleans(unittest.TestCase):
         result = subprocess.run(
             [SNAKEMAKE, *targets, "-n", "--cores", "1", "--snakefile", SNAKEFILE,
              "--configfile", path, *extra_args],
-            cwd=self.tmp.name, capture_output=True, text=True, timeout=600,
+            cwd=self.tmp.name, env=environment, capture_output=True, text=True, timeout=600,
         )
         return result.returncode, result.stdout + result.stderr
 
@@ -498,6 +527,155 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assert_stops({f"directories.{key}": empty_folder}, None,
                                   f"[BacFlux] directories.{key} is '{empty_folder}', "
                                   f"but it has no '{probe}'")
+
+    # ── The folder for the tools' temporary files ──
+    # The start-up code (00_common.smk, right after OUT) chooses the folder every
+    # step gets as TMPDIR, in this order: Snakemake's --default-resources tmpdir=,
+    # directories.tmp_dir, the TMPDIR of the shell unless it is /tmp, and
+    # <output_dir>/tmp. It prints one line naming the folder and where it came
+    # from, and stops the run when the folder's path is longer than 75 bytes,
+    # because CheckM, GTDB-Tk and Flye make a socket file in it whose path Linux
+    # limits to 107 bytes. The dry run shows the folder each planned job gets, as
+    # tmpdir= on the job's resources: line. Every folder used below is a short path
+    # that cannot be created, which does not matter: a dry run creates no folder.
+
+    # A short output folder, for the tests that let BacFlux fall back to
+    # <output_dir>/tmp: this class's temporary directory sits wherever the person
+    # running the tests keeps such folders, and can be too deep for the default to
+    # stay within 75 bytes.
+    SHORT_OUTPUT_DIR = "/nonexistent/bacflux_out"
+
+    @staticmethod
+    def planned_tmpdirs(output):
+        """The tmpdir= value of every job the dry run lists, from its resources: line."""
+        return re.findall(r"^\s+resources: tmpdir=([^,\n]+)", output, re.MULTILINE)
+
+    def environment_with(self, tmpdir):
+        """This process's environment variables, with TMPDIR set to `tmpdir`.
+
+        TEMP is set to this class's temporary directory as well. BacFlux reads only
+        TMPDIR, but Snakemake also asks Python's tempfile for a folder of its own
+        before it reads the workflow, and tempfile passes over an empty TMPDIR, or
+        one that names a folder that does not exist, and tries TEMP next, before
+        /tmp. So these dry runs make nothing in /tmp, unless the test sets TMPDIR to
+        /tmp itself."""
+        environment = os.environ.copy()
+        environment["TMPDIR"] = tmpdir
+        environment["TEMP"] = self.tmp.name
+        return environment
+
+    def test_by_default_every_job_gets_tmp_inside_the_output_folder(self):
+        # directories.tmp_dir empty and TMPDIR empty, which counts as not set: every
+        # planned job gets <output_dir>/tmp, and the start-up line says it is the
+        # default.
+        output_dir = self.SHORT_OUTPUT_DIR
+        status, output = self.dry_run(
+            {"directories.output_dir": output_dir, "directories.tmp_dir": ""},
+            environment=self.environment_with(""))
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn(f"Temporary files go to '{output_dir}/tmp' (the default: "
+                      f"directories.tmp_dir is empty, and TMPDIR is not set or is /tmp).",
+                      output)
+        tmpdirs = self.planned_tmpdirs(output)
+        self.assertGreater(len(tmpdirs), 10, output[-3000:])
+        self.assertEqual(set(tmpdirs), {output_dir + "/tmp"})
+
+    def test_a_temporary_folder_of_75_bytes_passes_and_one_of_76_stops(self):
+        # The limit is 107 - 32 = 75 bytes. folder_of() pads a path that cannot be
+        # created with x to the length asked for. The third folder has 75 characters,
+        # but its first letter is u with an umlaut (written as its Python escape,
+        # \u00fc), which takes two bytes in UTF-8, the encoding of Linux paths. It is
+        # therefore 76 bytes long and stops: bytes are counted, not letters.
+        def folder_of(length, first_letter="x"):
+            stem = "/nonexistent/" + first_letter
+            return stem + "x" * (length - len(stem))
+
+        at_limit = folder_of(75)
+        over_limit = folder_of(76)
+        with_umlaut = folder_of(75, "\u00fc")
+        self.assertEqual([len(at_limit), len(over_limit), len(with_umlaut)], [75, 76, 75])
+
+        status, output = self.dry_run({"directories.tmp_dir": at_limit})
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn(f"Temporary files go to '{at_limit}' (directories.tmp_dir).", output)
+        self.assertEqual(set(self.planned_tmpdirs(output)), {at_limit})
+
+        for folder in (over_limit, with_umlaut):
+            with self.subTest(folder=folder):
+                self.assert_stops({"directories.tmp_dir": folder}, None,
+                                  f"[BacFlux] The folder for temporary files, '{folder}' "
+                                  f"(directories.tmp_dir), is 76 bytes long, but it may "
+                                  f"have at most 75.",
+                                  "'AF_UNIX path too long'",
+                                  "Set directories.tmp_dir in your config",
+                                  "export TMPDIR as such a folder")
+
+    def test_a_temporary_folder_written_as_a_bare_off_stops(self):
+        # YAML reads an unquoted off as the boolean false, which names no folder; it
+        # must not become a folder called "False" inside the launch folder.
+        self.assert_stops({"directories.tmp_dir": BARE_WORD_SLOT}, "off",
+                          "[BacFlux] directories.tmp_dir is an unquoted off",
+                          "It must be the path of a folder")
+
+    def test_a_tmpdir_named_with_default_resources_is_left_to_snakemake(self):
+        # --default-resources tmpdir=... is Snakemake's own setting: BacFlux neither
+        # checks its length nor sets a folder of its own, so a directories.tmp_dir far
+        # over 75 bytes does not stop the run. Two forms of the setting: a folder,
+        # and an expression built on system_tmpdir, the folder Python reports. The
+        # second shows that BacFlux set nothing: had it set Python's folder
+        # (tempfile.tempdir) to directories.tmp_dir, the jobs would get that folder
+        # plus /from_flag. They get the TMPDIR the dry run was started with, plus
+        # /from_flag.
+        too_long = "/nonexistent/" + "x" * 100
+        environment = self.environment_with(self.tmp.name)
+        cases = (
+            ("tmpdir='/nonexistent/flag_tmp'", "/nonexistent/flag_tmp"),
+            ("tmpdir=system_tmpdir + '/from_flag'", os.path.join(self.tmp.name, "from_flag")),
+        )
+        for setting, expected_folder in cases:
+            with self.subTest(setting=setting):
+                status, output = self.dry_run({"directories.tmp_dir": too_long},
+                                              extra_args=["--default-resources", setting],
+                                              environment=environment)
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn("Temporary files go to the folder named with Snakemake's "
+                              "--default-resources tmpdir=", output)
+                self.assertNotIn("[BacFlux] The folder for temporary files", output)
+                tmpdirs = self.planned_tmpdirs(output)
+                self.assertGreater(len(tmpdirs), 10, output[-3000:])
+                self.assertEqual(set(tmpdirs), {expected_folder})
+
+    def test_an_exported_tmpdir_is_used_when_tmp_dir_is_empty(self):
+        # With directories.tmp_dir empty, the TMPDIR of the shell wins over
+        # <output_dir>/tmp; with directories.tmp_dir set, directories.tmp_dir wins.
+        exported = "/nonexistent/bacflux_env_tmp"
+        environment = self.environment_with(exported)
+        for tmp_dir, expected_folder, source in (
+            ("", exported, "the TMPDIR environment variable"),
+            (TMP_DIR_FOR_TESTS, TMP_DIR_FOR_TESTS, "directories.tmp_dir"),
+        ):
+            with self.subTest(tmp_dir=tmp_dir):
+                status, output = self.dry_run({"directories.tmp_dir": tmp_dir},
+                                              environment=environment)
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn(f"Temporary files go to '{expected_folder}' ({source}).", output)
+                self.assertEqual(set(self.planned_tmpdirs(output)), {expected_folder})
+
+    def test_tmpdir_set_to_tmp_is_passed_over(self):
+        # TMPDIR=/tmp is the folder the default is meant to keep free, and the one
+        # Snakemake sets for every job it runs; /tmp/ is the same folder. Both are
+        # passed over, and every job gets <output_dir>/tmp. (Python's tempfile uses
+        # this /tmp, so Snakemake makes its own small folder there while it reads the
+        # workflow, and removes it when the dry run ends.)
+        output_dir = self.SHORT_OUTPUT_DIR
+        for tmpdir in ("/tmp", "/tmp/"):
+            with self.subTest(tmpdir=tmpdir):
+                status, output = self.dry_run(
+                    {"directories.output_dir": output_dir, "directories.tmp_dir": ""},
+                    environment=self.environment_with(tmpdir))
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn(f"Temporary files go to '{output_dir}/tmp' (the default:", output)
+                self.assertEqual(set(self.planned_tmpdirs(output)), {output_dir + "/tmp"})
 
     # ── The release of the Bakta and GTDB-Tk databases ──
     # Besides looking for the probe files, the start-up code reads two of them

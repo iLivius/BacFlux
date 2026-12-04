@@ -113,9 +113,10 @@ output_dir/
 |-- 08.mobilome/                                 only when mobilome.run: true
 |-- 09.report/                                   multiqc_report.html
 |-- 10.workbooks/                                {sample}_amr.xlsx; {sample}_traits.xlsx with traits.run: true
-`-- logs/                                        one file per rule per sample
-    |-- benchmarks/                              time and peak memory of each tool step
-    `-- run_outcome.tsv                          how each run ended
+|-- logs/                                        one file per rule per sample
+|   |-- benchmarks/                              time and peak memory of each tool step
+|   `-- run_outcome.tsv                          how each run ended
+`-- tmp/                                         the tools' temporary files, when tmp_dir is empty and TMPDIR is not set or is /tmp
 ```
 
 ---

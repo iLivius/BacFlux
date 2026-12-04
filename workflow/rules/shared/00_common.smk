@@ -17,9 +17,11 @@
 #                          hybrid | contigs).
 # 1b. Phage caller       : VirSorter2 (default) or geNomad (opt-in), and what
 #                          that choice turns on downstream.
-# 2.  Output root + DBs  : resolve OUT and every database / helper-script path,
-#                          and check that the Bakta and GTDB-Tk databases are the
-#                          releases the installed tools are made for.
+# 2.  Output root + DBs  : resolve OUT, choose the folder for the tools'
+#                          temporary files (TMP_DIR) and check that its path is
+#                          short enough, resolve every database / helper-script
+#                          path, and check that the Bakta and GTDB-Tk databases
+#                          are the releases the installed tools are made for.
 #                          Deliberately does NOT use Snakemake's workdir: — the
 #                          OUT block says why.
 # 3a. Resources          : CPUS, RAM, capped_cpus(); parameters.nt_version, and
@@ -63,6 +65,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from collections import namedtuple
 from pathlib import Path
 from urllib.parse import urlparse
@@ -417,6 +420,160 @@ def _required_directory_setting(config_key):
 
 
 OUT = str(Path(_required_directory_setting("output_dir")).resolve())
+
+
+# ── The folder for the tools' temporary files (TMP_DIR) ──
+# What it is for: many tools write scratch files while they run and delete them when
+# they finish: GTDB-Tk, CheckM, Bakta, Platon, antiSMASH, geNomad and MultiQC among
+# them. They put them in the folder that the environment variable TMPDIR names (a
+# setting a program inherits from the shell it is started from), or in /tmp when
+# TMPDIR names none. /tmp usually sits on the small disk the operating system works
+# from, so a run of several genomes can fill it, and with it the computer. By default
+# BacFlux therefore gives every step a folder inside the output folder,
+# <output_dir>/tmp: the output folder is where a run's disk space is.
+#
+# Which folder, in this order (_temporary_folder, below):
+#   1. a folder named with Snakemake's own --default-resources tmpdir=<folder>:
+#      Snakemake gives that one to every step, and BacFlux leaves it as it is;
+#   2. directories.tmp_dir in the config, when it is set;
+#   3. TMPDIR, when the shell Snakemake was started from sets it to a folder other
+#      than /tmp: your own setting or, in a job that Snakemake sends to a cluster,
+#      the folder the scheduler gives that job (often fast local disk, one folder
+#      per job). Plain /tmp is passed over for two reasons: it is the folder the
+#      default is meant to keep free, and Snakemake by default sets TMPDIR=/tmp for
+#      every job it runs, so a BacFlux started from inside another workflow's job
+#      would otherwise put everything back in /tmp. /tmp/ counts as /tmp, and an
+#      empty TMPDIR as not set. Only TMPDIR is read, not TMP or TEMP;
+#   4. <output_dir>/tmp.
+# Snakemake's --set-resources <rule>:tmpdir=<folder> still gives that one rule a
+# folder of its own: it is Snakemake's setting, and it wins over all four.
+#
+# How the folder reaches the steps without changing any rule. Snakemake gives every
+# job a "tmpdir" resource, creates that folder just before the job starts, and hands
+# it to the job's commands as TMPDIR (and as TMP, TEMP and TEMPDIR). Unless
+# --default-resources names a tmpdir, the resource is Snakemake's own default,
+# "system_tmpdir": the folder Python's tempfile module reports, asked again for each
+# job. tempfile.tempdir, set at the end of this block, is Python's documented setting
+# for that folder, so setting it moves every job. Setting the environment variable
+# TMPDIR here would not: Snakemake asks Python for the folder once, before it reads
+# this file, and Python keeps that first answer. Snakemake does not look at resources
+# when it decides what to re-run, so this block changes no rule's commands,
+# parameters, inputs or environment, and no finished step runs again.
+#
+# Nothing is created here. Snakemake makes the folder for the first job that runs, so
+# a dry run, or a start that finds nothing to do, leaves no folder behind. Nothing
+# that Snakemake or BacFlux does in Snakemake's own process needs the folder earlier:
+# the parts of Snakemake that would (conda environment files that are not on local
+# disk, and uploading the workflow to remote storage) are not used by BacFlux.
+#
+# The same code runs again in every process that reads this file: in a job that
+# Snakemake sends to a cluster, it runs on the compute node and decides that job's
+# folder there, with the TMPDIR the node gives the job. It does not depend on the
+# input data and is the same in every mode, so under the house rule at the top of
+# this file it runs unconditionally.
+
+# Where the folder came from, in words: _temporary_folder returns one of these four
+# texts together with the folder, and the start-up line and the stop message below
+# print it, so the user can tell which setting to change.
+TMP_DIR_FROM_SNAKEMAKE = "Snakemake's --default-resources tmpdir="
+TMP_DIR_FROM_CONFIG = "directories.tmp_dir"
+TMP_DIR_FROM_SHELL = "the TMPDIR environment variable"
+TMP_DIR_FROM_DEFAULT = "the default: directories.tmp_dir is empty, and TMPDIR is not set or is /tmp"
+
+
+def _temporary_folder():
+    # Decide the folder for the tools' temporary files, in the order listed above.
+    #   Takes in: the --default-resources Snakemake was started with,
+    #             directories.tmp_dir, the TMPDIR environment variable, and OUT
+    #             (just above).
+    #   Does:     returns the first of them that is set.
+    #             directories.tmp_dir is read like the other optional directories.*
+    #             keys: missing, blank, "" or ~ (YAML's word for "no value") count
+    #             as not set, and spaces at either end of the text are dropped. An
+    #             unquoted on/off stops the run (_stop_on_yaml_bool, section 0), as
+    #             it does for output_dir: YAML turns it into a boolean, which names
+    #             no folder, and str() would turn it into a folder called "True" or
+    #             "False" in the launch folder.
+    #             A relative path, in directories.tmp_dir or in TMPDIR, is made
+    #             absolute against the launch folder WITHOUT following links
+    #             (os.path.abspath, which Python's own tempfile uses on TMPDIR too),
+    #             so a short link to a folder with a long path keeps the path short.
+    #             The default is built from OUT, whose links ARE followed
+    #             (Path.resolve, just above), so its length is that of the real
+    #             output folder plus "/tmp".
+    #   Produces: (folder, where it came from: one of the four texts above). The
+    #             folder is None when --default-resources names a tmpdir: Snakemake
+    #             then decides alone, and BacFlux cannot work the folder out, as the
+    #             value may be a Python expression rather than a path.
+    #
+    # Snakemake keeps the --default-resources it was given in
+    # workflow.resource_settings.default_resources (None when the option was not
+    # given): an object whose .args lists them as name=value texts, in Snakemake
+    # 9.14.6 and 9.27.1 alike. Snakemake's own default is the text
+    # tmpdir=system_tmpdir, also in the --default-resources it hands on to a job it
+    # sends to a cluster; any other tmpdir= text is a folder the user named.
+    snakemake_defaults = workflow.resource_settings.default_resources
+    if snakemake_defaults is not None:
+        for setting in snakemake_defaults.args:
+            name, _, value = setting.partition("=")
+            if name == "tmpdir" and value != "system_tmpdir":
+                return None, TMP_DIR_FROM_SNAKEMAKE
+
+    configured = (config.get("directories") or {}).get("tmp_dir")
+    _stop_on_yaml_bool("directories.tmp_dir", configured, "the path of a folder")
+    configured_text = str(configured or "").strip()
+    if configured_text != "":
+        return os.path.abspath(configured_text), TMP_DIR_FROM_CONFIG
+
+    exported = os.environ.get("TMPDIR", "")
+    if exported != "" and os.path.normpath(exported) != "/tmp":
+        return os.path.abspath(exported), TMP_DIR_FROM_SHELL
+
+    return OUT + "/tmp", TMP_DIR_FROM_DEFAULT
+
+
+TMP_DIR, TMP_DIR_SOURCE = _temporary_folder()
+
+# Stop at start-up when the folder's path is too long. Python's multiprocessing, which
+# CheckM, GTDB-Tk and Flye use, makes a socket file (a special file through which the
+# processes of one program talk to each other) at
+#   <folder>/pymp-XXXXXXXX/listener-XXXXXXXX     (Python 3.12 and older), or
+#   <folder>/pymp-XXXXXXXX/sock-XXXXXXXXXXXX     (Python 3.13 and 3.14),
+# 32 bytes longer than the folder either way. Linux keeps a socket path in 108 bytes,
+# the last of which marks the end of the text, so the path may have at most 107 bytes
+# and the folder at most 107 - 32 = 75. With a longer folder those tools stop with
+# "OSError: AF_UNIX path too long", hours into a run (CheckM runs in every mode). The
+# length is counted in bytes, as Linux counts it: os.fsencode turns the path into the
+# bytes Linux sees, in which a plain letter, digit or slash is one byte and a letter
+# with an accent two or more. The check reads no disk, so it also runs in a dry run,
+# and on a cluster again on each compute node, where it checks the folder that job
+# really gets. It is skipped when --default-resources names a tmpdir, whose value
+# BacFlux cannot work out. The start-up line printed after it says which folder the
+# steps get, and why.
+TMP_DIR_MAX_BYTES = 107 - 32
+if TMP_DIR is None:
+    print(
+        "Temporary files go to the folder named with Snakemake's --default-resources "
+        "tmpdir= (directories.tmp_dir and TMPDIR are not used); its length is not checked."
+    )
+else:
+    _tmp_dir_bytes = len(os.fsencode(TMP_DIR))
+    if _tmp_dir_bytes > TMP_DIR_MAX_BYTES:
+        sys.exit(
+            f"[BacFlux] The folder for temporary files, '{TMP_DIR}' ({TMP_DIR_SOURCE}), "
+            f"is {_tmp_dir_bytes} bytes long, but it may have at most {TMP_DIR_MAX_BYTES}. "
+            f"CheckM, GTDB-Tk and Flye make a socket file in it (a file through which "
+            f"their processes talk to each other) whose path is 32 bytes longer, Linux "
+            f"accepts a socket path of at most 107 bytes, and they would stop with "
+            f"'AF_UNIX path too long', hours into the run. Set directories.tmp_dir in "
+            f"your config to a folder whose full path has at most {TMP_DIR_MAX_BYTES} "
+            f"bytes, on a disk with room for temporary files; or leave directories.tmp_dir "
+            f"empty and export TMPDIR as such a folder before starting Snakemake "
+            f"(TMPDIR=/tmp is not used). A plain letter, digit or / is one byte; a letter "
+            f"with an accent counts two or more."
+        )
+    print(f"Temporary files go to '{TMP_DIR}' ({TMP_DIR_SOURCE}).")
+    tempfile.tempdir = TMP_DIR
 
 
 def _required_database_dir(config_key, probe_relpath, hint):

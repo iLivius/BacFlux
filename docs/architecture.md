@@ -154,8 +154,9 @@ output_dir/
 ├── 08.mobilome/    mobility table                    (only when switched on)
 ├── 09.report/      MultiQC
 ├── 10.workbooks/   one AMR workbook per strain; a traits workbook with traits.run
-└── logs/           one log per rule, per sample; the time and memory of each tool step
-                    (benchmarks/); how each run ended (run_outcome.tsv)
+├── logs/           one log per rule, per sample; the time and memory of each tool step
+│                   (benchmarks/); how each run ended (run_outcome.tsv)
+└── tmp/            the tools' temporary files, unless another folder is chosen for them
 ```
 
 Every path and every file is listed on [the output reference page](reference/output.md).
