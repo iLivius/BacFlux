@@ -236,8 +236,10 @@ rule download_all:
 # never touched. It comes second so that the outcome is recorded first, and like
 # report_run_end() it never raises an error: a folder it cannot delete gets a
 # "[BacFlux] NOTE: ..." line. onerror: does not call it, so after a run that failed or was
-# stopped the folder stays, with whatever the jobs that were cut short left in it;
-# workflow/scripts/clean_workdir.sh removes it.
+# stopped the folder stays, with whatever the jobs that were cut short left in it, until a
+# later run succeeds. The user deletes it by hand, or with workflow/scripts/clean_workdir.sh
+# once the output folder is complete: that script accepts an output folder only when it
+# holds 02.assembly, 03.taxonomy, 04.annotation and 09.report.
 #
 # When neither handler runs (read in the code of Snakemake 9.14.6 and 9.27.1; tested with
 # 9.27.1):

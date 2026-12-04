@@ -380,8 +380,9 @@ output folder.
 folder, `<output_dir>/tmp`, with everything in it; the tools delete most of their
 own files, but not all, and Bakta leaves a small folder for each genome. After a
 run that failed or was stopped the folder stays, with what the jobs that were cut
-short left in it, until a later run succeeds or
-[`clean_workdir.sh`](#cleaning-up-a-finished-project) removes it. A folder you
+short left in it, until a later run succeeds; delete it yourself, or with
+[`clean_workdir.sh`](#cleaning-up-a-finished-project) once the output folder is
+complete. A folder you
 named, with `directories.tmp_dir`, `TMPDIR` or `--default-resources`, is never
 deleted, as it may hold files that are not BacFlux's: empty it yourself. Two runs
 that write into the same output folder at the same time share its `tmp/`, and the
@@ -777,10 +778,12 @@ On many clusters, project storage and the home directory provide these shared pa
 - A share mounted over SMB/CIFS usually cannot hold the socket files that CheckM,
   GTDB-Tk and Flye make in the folder. If the output folder is on one, set
   `directories.tmp_dir` to a folder on a local disk.
-- At the end of a run that succeeded, `<output_dir>/tmp` is deleted only when
-  Snakemake itself uses it too, which in Run A means on the login node. When the
-  login node has a `TMPDIR` of its own, what the jobs left in `<output_dir>/tmp`
-  stays, for `clean_workdir.sh`.
+- At the end of a run that succeeded, the Snakemake you started (on the login
+  node in Run A) deletes `<output_dir>/tmp` only if it chose that folder itself:
+  when `tmp_dir` is empty and the login node's `TMPDIR` is not set or is `/tmp`.
+  When the login node exports a `TMPDIR` of its own, what the jobs left in
+  `<output_dir>/tmp` stays: delete it yourself, or with `clean_workdir.sh` once
+  the output folder is complete.
 
 ## Cleaning up a finished project
 

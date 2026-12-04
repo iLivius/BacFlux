@@ -624,8 +624,11 @@ def remove_default_temporary_folder(folder, source):
     #             naming the folder instead of raising an error: an error inside a
     #             Snakemake handler would end even a run that worked with exit
     #             status 1. After a run that failed or was stopped the handler is
-    #             not called, and the folder stays for a look at what the jobs left;
-    #             workflow/scripts/clean_workdir.sh removes it.
+    #             not called, and the folder stays for a look at what the jobs left,
+    #             until a later run succeeds. The user deletes it by hand, or with
+    #             workflow/scripts/clean_workdir.sh once the output folder is
+    #             complete: that script accepts an output folder only when it holds
+    #             02.assembly, 03.taxonomy, 04.annotation and 09.report.
     if source != TMP_DIR_FROM_DEFAULT:
         return
     # os.path.lexists is true for a link too, even one whose target is gone, so a

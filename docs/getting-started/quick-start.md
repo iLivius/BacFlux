@@ -32,7 +32,11 @@ Run these from the repository root. `workflow/Snakefile` is found there
 automatically, which is why it never appears on the command line. Paths inside the
 config are used as you wrote them, so a relative one resolves against the directory
 you launched from, not against the config file — use absolute paths. `output_dir`
-and the optional database paths are resolved to absolute paths for you.
+and the optional database paths are resolved to absolute paths for you. With
+`directories.tmp_dir` empty and no `TMPDIR` of your own, the tools' temporary files
+go to `<output_dir>/tmp`, so keep `output_dir` at most 71 characters long once links
+are followed, or set `tmp_dir` to a short folder
+([Temporary files](../reference/running.md#temporary-files)).
 
 Steps 1 and 2 in more detail, including which few rules run outside a conda
 environment: [installation](installation.md).

@@ -48,7 +48,11 @@ input:
 # Reference databases (user-downloaded), the output directory and the folder for
 # temporary files. Required for every mode, except the keys marked OPTIONAL.
 directories:
-  output_dir: ""               # all results are written here (created if absent)
+  output_dir: ""               # all results are written here (created if absent). With
+                               #   tmp_dir empty and no TMPDIR of your own, <output_dir>/tmp
+                               #   holds the tools' temporary files and is deleted, with
+                               #   everything in it, after a run that succeeds: keep nothing
+                               #   of your own there.
   tmp_dir:    ""               # OPTIONAL — the folder for the tools' temporary files. Used in
                                #   this order: Snakemake's --default-resources tmpdir=, if given;
                                #   this key; TMPDIR, when your shell sets it to a folder other
@@ -57,7 +61,7 @@ directories:
                                #   Its full path may have at most 75 characters, a letter with an
                                #   accent counting two or more; BacFlux stops at start-up
                                #   otherwise, as CheckM, GTDB-Tk and Flye make a socket file in
-                               #   it, and Linux limits a socket path to 107 characters. A
+                               #   it, and Linux limits a socket path to 107 bytes. A
                                #   relative path is made absolute, with any link in it kept.
                                #   Example: /path/to/short_tmp
   bakta_db:   ""               # Bakta database (also holds amrfinderplus-db/)
