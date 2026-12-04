@@ -39,9 +39,21 @@ repository root every time:
 - **`workflow/Snakefile`** is found automatically from there, which is why it
   never has to be named on the command line.
 - **`.snakemake/`** is created in the launch directory. It holds the per-rule
-  conda environments, the working-directory lock, and the metadata that decides
-  what a re-run rebuilds. Launch from somewhere else and Snakemake builds a
-  second copy of every environment from scratch.
+  conda environments, the working-directory lock, the metadata that decides
+  what a re-run rebuilds, and Snakemake's own log of every start except a dry
+  run, `.snakemake/log/<date>T<time>.snakemake.log`. A start that finds nothing
+  to do writes one too, and a start stopped while BacFlux reads its settings
+  writes an empty one. Snakemake writes the log as the run goes, so `tail -f` on
+  the newest file follows a run from another terminal. It names the file on the
+  run's last lines (`Complete log(s): …`), and for a start that ran jobs the
+  `snakemake_log` column of
+  [`logs/run_outcome.tsv`](output.md#logsrun_outcometsv) records it too. The
+  log holds Snakemake's messages (each job's start and finish, every
+  `Error in rule` block) but none of BacFlux's own `[BacFlux]` lines: those
+  printed at start-up appear on the console only, a job's are in its own log
+  under `logs/` (some steps copy them to the console as well), and what the
+  end-of-run line says is kept in `logs/run_outcome.tsv`. Launch from somewhere
+  else and Snakemake builds a second copy of every environment from scratch.
 - **Relative paths in the config** resolve against the launch directory. BacFlux
   deliberately does not use Snakemake's `workdir:` directive, so the process
   never changes directory; `directories.output_dir` is resolved to an absolute
@@ -514,7 +526,7 @@ finished.
 | Kept where | Contents | Cost of deleting it |
 |---|---|---|
 | `.snakemake/conda/` in the launch directory, or the `--conda-prefix` folder | the per-rule environments, and the Medaka model weights stored inside the medaka one | rebuilt from scratch, needs network |
-| `.snakemake/` metadata | what is up to date, and the lock | the next run recomputes more than it needs to |
+| `.snakemake/` metadata | what is up to date, the lock, and Snakemake's log of each run (`.snakemake/log/`) | the next run recomputes more than it needs to, and the run logs are gone |
 | under `output_dir` | the databases the workflow fetches and keeps — the PhiX genome and its Bowtie2 index, CARD, antiSMASH, dbCAN, CheckV, UniVec's Illumina adapters, the phage caller's own database, and the optional Baktfold, EcoFoldDB and mobilome databases | re-downloaded or rebuilt; for PhiX and CARD, see below |
 | `output_dir/logs/` | one log per rule and sample (`LOGS` in `00_common.smk`), the benchmark files of the tool steps (`benchmarks/`) and the outcome of each run (`run_outcome.tsv`) | nothing recomputes; you lose the record |
 | `output_dir/tmp/` | the default folder for the tools' temporary files, kept only after a run that failed or was stopped, with what its jobs left there; a run that succeeds deletes it ([Temporary files](#temporary-files)) | nothing; no step reads it again |

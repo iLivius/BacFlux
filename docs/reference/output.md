@@ -459,6 +459,9 @@ rule fails, and the only place some warnings go: the decontamination selector's
 "N contigs from the BlobTools table were not found in the FASTA", for instance, is
 written there rather than to the console.
 
+Snakemake's own log of each run is not here: it is in `.snakemake/log/` of the launch
+folder, and the `snakemake_log` column of `run_outcome.tsv` below names it.
+
 ### `logs/benchmarks/`
 
 How much time and memory each tool step needed, measured by Snakemake while the job
