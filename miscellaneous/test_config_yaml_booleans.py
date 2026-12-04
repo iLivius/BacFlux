@@ -58,9 +58,10 @@ not in a subfolder, the .nal or .nin file of the database parameters.nt_version
 names, or the run stops with a [BacFlux] message naming both files and the folder.
 
 A sample name with a character outside plain ASCII (an umlaut, a Greek letter, a
-digit of another script) stops the run with a [BacFlux] message naming the sample:
-the name becomes Bakta's locus-tag prefix, and Bakta accepts only ASCII letters,
-digits and _ . - there. In an ASCII name, each other character Bakta refuses
+digit of another script, an en dash) stops the run with a [BacFlux] message naming
+the sample. The name becomes Bakta's locus-tag prefix, where Bakta refuses a letter
+outside ASCII; every other character outside ASCII is refused too, to keep the rule
+plain. In an ASCII name, each character other than a letter, a digit, _ . or -
 becomes one _ in the locus tag, which is cut to 24 characters.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
@@ -691,11 +692,12 @@ class TestConfigYamlBooleans(unittest.TestCase):
 
     # ── Sample names and the Bakta locus tag ──
     # The sample name becomes Bakta's locus-tag prefix (bakta_locus_tag in
-    # 00_common.smk), and Bakta accepts only ASCII letters, digits and _ . - there.
+    # 00_common.smk), where Bakta refuses a letter outside ASCII.
     # _check_sample_names stops the run at start-up on a name with any character
-    # outside plain ASCII, instead of letting Bakta stop after the assembly. Each
-    # test writes its stub samples into a folder of its own, so the class's
-    # SAMPLE1 folders stay as they are.
+    # outside plain ASCII: on a letter, instead of letting Bakta stop after the
+    # assembly, and on any other one too, to keep the rule plain. Each test
+    # writes its stub samples into a folder of its own, so the class's SAMPLE1
+    # folders stay as they are.
 
     def stub_samples(self, folder_name, sample, suffixes):
         """Empty input files named <sample><suffix>, one per suffix, in a new
@@ -707,16 +709,21 @@ class TestConfigYamlBooleans(unittest.TestCase):
         return folder
 
     def test_a_sample_name_outside_plain_ascii_stops_naming_the_sample(self):
-        # A German umlaut, a Greek letter (in nanopore mode, whose discovery is
-        # its own), and the Arabic-Indic digit three, written as its code ٣
-        # because some editors show right-to-left digits out of place. Bakta's own
-        # pattern would let that digit through (its \d matches the digits of every
-        # script), but the rule is ASCII only, for letters and digits alike.
+        # A German umlaut; the Greek letter alpha (in nanopore mode, whose
+        # discovery is its own); the Arabic-Indic digit three; and an en dash. The
+        # last three are written as Python escapes (\u03b1, \u0663 and \u2013),
+        # because some editors show right-to-left digits out of place and an en
+        # dash looks like a hyphen; Python turns each escape into the character
+        # itself, so the test uses the real characters. Bakta itself would accept
+        # the last two (its \d matches the digits of every script, and the locus
+        # tag turns the en dash into "_"), but the rule is ASCII only, for every
+        # character.
         illumina_files = ("_R1.fastq.gz", "_R2.fastq.gz")
         cases = (
             ("illumina", "Stamm_ü1", illumina_files, "'ü'"),
-            ("nanopore", "Bacillus_α3", ("_ont.fastq.gz",), "'α'"),
-            ("illumina", "S٣", illumina_files, "'٣'"),
+            ("nanopore", "Bacillus_\u03b13", ("_ont.fastq.gz",), "'\u03b1'"),
+            ("illumina", "S\u0663", illumina_files, "'\u0663'"),
+            ("illumina", "Strain\u20131", illumina_files, "'\u2013'"),
         )
         for index, (mode, sample, suffixes, shown) in enumerate(cases):
             with self.subTest(sample=sample):

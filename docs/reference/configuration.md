@@ -302,9 +302,12 @@ outright, anywhere in the name:
 
 `*` `#` `@` `%` `^` `/` `!` (space) `?` `&` `:` `;` `|` `<` `>`
 
-So is any character outside plain ASCII, such as `ü`, `é` or `α`, digits of other
-scripts included: the name becomes Bakta's locus-tag prefix, and Bakta accepts only
-ASCII letters, digits, `_`, `.` and `-` there. Write `ü` as `ue`, say. Every other
+So is any character outside plain ASCII. The name becomes Bakta's locus-tag prefix,
+and Bakta refuses a letter outside ASCII there, such as `ü`, `é` or `α`. The other
+characters outside ASCII would not stop Bakta: it accepts the digits of every
+script, and a symbol, a space or an invisible character (an en dash, a no-break
+space, a zero-width space, say) becomes `_` in the locus tag. BacFlux refuses them
+as well, to keep the rule plain: ASCII only. Write `ü` as `ue`, say. Every other
 ASCII character is accepted, underscores included; in the locus tag, each one
 Bakta refuses becomes `_`, and the tag is cut to 24 characters. In `contigs` mode
 the *last* dot splits off the extension, so `my.genome.fasta` is read as sample

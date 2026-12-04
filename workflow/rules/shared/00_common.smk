@@ -1880,9 +1880,10 @@ ABRICATE_DATABASES_TSV = DIR_AMR + "/abricate/abricate_databases.tsv"
 # name contains any of them is rejected. Underscore is intentionally ALLOWED — it
 # is common in real sample names and inside the {sample} token of {sample}_R1 —
 # matching the hybrid v1 behaviour (the other three v1 workflows used to reject
-# it; that stricter rule is dropped in v2). Characters outside plain ASCII (ü, α)
-# are refused as well, by _check_sample_names (section 9), because Bakta refuses
-# them in the locus-tag prefix the name becomes.
+# it; that stricter rule is dropped in v2). Characters outside plain ASCII (ü, or
+# a Greek letter) are refused as well, by _check_sample_names (section 9): Bakta
+# refuses a letter outside ASCII in the locus-tag prefix the name becomes, and the
+# check refuses every other character outside ASCII too, to keep the rule plain.
 BAD_CHARS = set("*#@%^/! ?&:;|<>")
 
 # Small awk programs shared by several front-end rules. Kept here as raw strings
@@ -3352,16 +3353,22 @@ def _check_sample_names(samples):
                 f"[BacFlux] Sample name '{sample}' contains characters that are not "
                 f"allowed ({shown}). Rename the input files."
             )
-        # A character outside plain ASCII (ü, é, α, or an invisible one such as a
-        # zero-width space) stops the run too. The sample name becomes Bakta's
-        # locus-tag prefix (bakta_locus_tag, section 5b), which keeps every letter
-        # and digit, and Bakta accepts only ASCII letters, digits, _ . and - there
-        # (its pattern is [A-Za-z\d_.-]). So a name such as Stamm_ü1 would pass
-        # every other check and stop Bakta only when the annotation step starts,
-        # after the assembly and the contamination screen. Bakta's \d also lets
-        # through the digits of other scripts (٣, the Arabic-Indic three), but the
-        # rule here stays plain: ASCII only, for letters and digits alike. repr
-        # shows an invisible character by its code, e.g. '​'.
+        # A character outside plain ASCII stops the run too, whatever it is. The
+        # sample name becomes Bakta's locus-tag prefix (bakta_locus_tag, section
+        # 5b), which keeps every letter and digit and turns any other character
+        # into "_". Bakta's pattern for that prefix is [A-Za-z\d_.-]: ASCII
+        # letters, digits, _ . and -. So a letter outside ASCII (the ü of
+        # Stamm_ü1, an é, a Greek letter) would pass every other check and stop
+        # Bakta only when the annotation step starts, after the assembly and the
+        # contamination screen. Other characters outside ASCII would get through
+        # Bakta: a digit of another script, such as the Arabic-Indic three
+        # (written \u0663 in Python), because Bakta's \d matches the digits of
+        # every script; and a symbol, a space or an invisible character, which the
+        # locus tag turns into "_" (an en dash, a no-break space, a zero-width
+        # space, a degree sign, a curly apostrophe, a multiplication sign). This
+        # check refuses them as well, to keep the rule plain: ASCII only, for every
+        # character. repr shows an invisible character by its code, so a
+        # zero-width space appears in the message as '\u200b'.
         non_ascii = sorted(set(char for char in sample if not char.isascii()))
         if non_ascii:
             shown = " ".join(repr(char) for char in non_ascii)

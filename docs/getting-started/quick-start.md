@@ -120,9 +120,10 @@ the part before `_R1` becomes the sample name used in every output file:
 All files of one kind must share one extension (`fastq`, `fq`, `fastq.gz` or
 `fq.gz`); mixing them stops the run. Sample names become filenames and locus tags,
 so fifteen characters are refused outright — `*` `#` `@` `%` `^` `/` `!` space `?`
-`&` `:` `;` `|` `<` `>` — and so is any character outside plain ASCII, such as `ü`,
-because Bakta accepts only ASCII letters, digits, `_`, `.` and `-` in a locus tag.
-Everything else, underscores and dots included, is accepted.
+`&` `:` `;` `|` `<` `>` — and so is any character outside plain ASCII, such as `ü`:
+Bakta refuses a letter outside ASCII in a locus tag, and BacFlux refuses every
+other character outside ASCII too, to keep the rule plain. Everything else,
+underscores and dots included, is accepted.
 
 !!! tip "Edit a copy, not the shipped file"
 
