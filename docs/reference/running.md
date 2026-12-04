@@ -833,12 +833,25 @@ On many clusters, project storage and the home directory provide these shared pa
 ## Cleaning up a finished project
 
 `workflow/scripts/clean_workdir.sh` strips a finished output directory down to
-results, reports and audit trails, deleting bulky intermediates (trimmed and
-filtered reads, SPAdes and Flye working directories, Medaka scratch, CheckM
-scratch, the trait profile's structure files, and the default folder for
-temporary files, `tmp/`, which a run that failed or was stopped leaves behind)
-and every database the workflow keeps in the output tree. Raw input reads are never touched — they are read in
-place, never copied into the output tree.
+results, reports and audit trails. It deletes:
+
+| Deleted | Where | What stays |
+|---|---|---|
+| the read files kept in the output folder: `hybrid`'s decontaminated Illumina pairs, the filtered Oxford Nanopore reads | `01.reads/{sample}/` | the read reports and adapter tables |
+| the assemblers' working folders, the Medaka consensus included | `02.assembly/{sample}/spades/`, `flye/`, `medaka/` | `contigs_final.fasta`, `contigs_filt.fasta` |
+| dnaapler's working files: the reoriented FASTAs and their index files, the MMseqs2 table, dnaapler's logs | `02.assembly/{sample}/fix_start/` | `{sample}_all_reorientation_summary.tsv` |
+| the four Snippy folders | `02.assembly/{sample}/snps/*_snps_dir` (`hybrid`) | `SNPs_summary.txt` |
+| Medaka's index files of the draft it polished | `02.assembly/{sample}/contaminants/` (`nanopore`) | the FASTA files |
+| CheckM's working folders and `lineage.ms` | `02.assembly/{sample}/eval/checkm/` | `{sample}_checkm_stats.tsv` |
+| eggNOG-mapper's working folder, when a run left it behind | `04.annotation/eggnog/{sample}_tmp/` | the annotation in `eggnog/{sample}/` |
+| the trait profile's structure files | `04.annotation/traits/{sample}/structure/` | the trait tables |
+| VirSorter2's working folders | `07.phages/virsorter/{sample}/iter-*/`, `log/` | the `final-viral-*` files |
+| every database kept in the output tree | `01.reads/phix/`, `05.amr/card_db/`, `04.annotation/antismash/databases/`, `dbcan/dbcan_db_v5.1.2/`, `baktfold/databases/`, `traits/databases/`, `07.phages/*_db/`, the five mobilome sets in `08.mobilome/` | each mobilome set's `PROVENANCE.txt` (below) |
+| the default folder for temporary files, which a run that failed or was stopped leaves behind | `tmp/` | |
+| Snakemake's empty `.snakemake_timestamp` markers | the folders that stay | |
+
+Raw input reads are never touched — they are read in place, never copied into the
+output tree.
 
 ```bash
 # preview — this is what --run would delete

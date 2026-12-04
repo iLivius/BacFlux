@@ -211,7 +211,7 @@ plasmid, on [Decontamination](../analysis/decontamination.md).
 |---|---|
 | `{sample}_qc_genomes.tsv` | Which genome is which: bin id, role (`primary` or `comparator`), technology, source path. In `hybrid` this is the file that says which of the two rows is the delivered genome. |
 | `quast/` | QUAST assembly metrics — contig count, N50, largest contig, total length, GC. |
-| `checkm/{sample}_checkm_stats.tsv` | CheckM completeness and contamination. `lineage.ms` beside it is CheckM's own marker-set file. |
+| `checkm/{sample}_checkm_stats.tsv` | CheckM completeness and contamination. `lineage.ms` beside it is CheckM's own marker-set file (the archive clean-up deletes it, with CheckM's working folders). |
 | `qualimap/` | Coverage depth and evenness of the reads on the assembly. Absent in `contigs` mode, where the only alignment is the contigs against themselves and a report on it would say nothing. |
 | `adapter_screen/{sample}_adapter_loci.tsv` | The adapter screen of the delivered genome: one row per locus of adapter or barcode sequence, with its contig, topology, position, the adapters that matched (best hit first) and `counted` and `reason` columns. A header line alone when nothing was found. |
 | `adapter_screen/{sample}_adapter_screen_mqc.tsv` | The sample's row of the Adapters table of the MultiQC report. |
@@ -227,7 +227,11 @@ list, the Illumina records of NCBI UniVec, sits once per output folder in
 
 ### Front-end working directories
 
-Kept as the assembler left them, for when you need to see what happened.
+Kept as the assembler left them, for when you need to see what happened, until the
+archive clean-up ([Cleaning up a finished project](running.md#cleaning-up-a-finished-project))
+deletes `spades/`, `flye/` and `medaka/`, dnaapler's working files in `fix_start/` (the
+reorientation summary stays) and the four Snippy folders in `snps/` (`SNPs_summary.txt`
+stays).
 
 | Directory | Modes | Contents |
 |---|---|---|
