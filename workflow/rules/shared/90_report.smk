@@ -221,7 +221,9 @@ else:
 #       (via a params twin, see below) avoids that whole class of problem.
 # Does: writes a MultiQC config; writes the tool versions and the References
 #       section with two helper scripts; stages + relabels the CheckM and GTDB-Tk
-#       tables; then runs MultiQC from the output root.
+#       tables; then runs MultiQC from the output root. Everything these commands
+#       write, the helper scripts' errors included, goes into logs/multiqc.log,
+#       the log that the end-of-run line names when the job fails.
 # Produces:
 #   report_html    = 09.report/multiqc_report.html — the terminal deliverable that
 #                    _downstream_targets() requests
@@ -316,6 +318,12 @@ rule multiqc:
         # relabelling silently instead of raising an error.
         r"""
         set -euo pipefail
+
+        # Send everything this job writes from here on into its log, the two helper
+        # scripts' messages and errors included: exec with only a redirection applies
+        # it to the rest of the shell. If a helper script fails, its error is then in
+        # the log that the end-of-run line names, not only on the console.
+        exec > "{log}" 2>&1
 
         # 1. Write the MultiQC config. printf lays down the two display options,
         #    then a QUOTED heredoc ('EOF' — no shell expansion) appends the rename
@@ -425,9 +433,9 @@ EOF
 
         # 3. Run MultiQC from the output root, on relative paths (see params).
         #    Only the INPUT paths below are relative — that is the entire point of
-        #    the cd. The config, the outdir and the log redirect stay absolute
-        #    (00_common.smk builds all three off OUT), so they still resolve after
-        #    the working directory moves.
+        #    the cd. The config and the outdir stay absolute (00_common.smk builds
+        #    both off OUT), so they still resolve after the working directory
+        #    moves. The log was opened at the top, before the cd.
         cd "{params.out_root}"
 
         IGNORE_ARG=""
@@ -458,7 +466,7 @@ EOF
           "{params.staging_rel}/checkm" \
           "{params.staging_rel}/gtdbtk" \
           --outdir "{params.report_dir}" \
-          --filename "multiqc_report.html" > "{log}" 2>&1
+          --filename "multiqc_report.html"
         """
 
 
