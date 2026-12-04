@@ -412,8 +412,12 @@ if MOBILOME_RUN:
     #       --plus for the STRESS/VIRULENCE categories, and --organism only when
     #       one was matched. --mutation_all is written only in that same case,
     #       because point mutations are meaningless without an organism.
-    # Produces: the AMR TSV (and a mutations TSV, empty when no organism matched).
-    # Consumed by: amr_mge_colocalisation.
+    # Produces: the AMR TSV and a mutations TSV. The mutations TSV is
+    #           AMRFinderPlus's point-mutation table when an organism was matched;
+    #           otherwise it holds one sentence saying point mutations were not
+    #           assessed (not a header-only table, which would read as "none
+    #           found"). No rule reads the mutations TSV.
+    # Consumed by: amr_mge_colocalisation (the AMR TSV).
     rule amrfinderplus:
         input:
             bakta_dir = DIR_ANNOTATION + "/bakta/{sample}",
@@ -437,10 +441,11 @@ if MOBILOME_RUN:
             BENCHMARKS + "/amrfinderplus_{sample}.tsv"
         shell:
             # The organism file is EMPTY whenever no curated organism matched,
-            # which is the common case for environmental isolates. An empty file
-            # means we simply omit --organism (and --mutation_all with it), and
-            # still write a well-formed empty mutations file so the output set is
-            # the same either way and nothing downstream has to special-case it.
+            # which is the common case for environmental isolates. We then leave
+            # out --organism (and --mutation_all with it) and write one sentence
+            # into the mutations file saying point mutations were not assessed.
+            # The output files are the same either way, and the sentence cannot
+            # be mistaken for "searched, none found", as a header-only table could.
             """
             organism=$(cat {input.organism} 2>/dev/null | tr -d '[:space:]')
 
