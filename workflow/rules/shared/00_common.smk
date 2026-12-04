@@ -549,9 +549,9 @@ def _bakta_db_release_problem(folder):
     #             takes its "major" entry. JSON that is not a set of named entries
     #             (a list, say) counts as having no "major" entry.
     #   Produces: the [BacFlux] message that stops the run (the caller just below
-    #             passes it to sys.exit) when the file cannot be read as JSON, has
-    #             no "major" entry, or gives another major version; None when the
-    #             version fits, or for the empty stub.
+    #             passes it to sys.exit) when the file cannot be opened, cannot be
+    #             read as JSON, has no "major" entry, or gives another major
+    #             version; None when the version fits, or for the empty stub.
     version_file = os.path.join(folder, "version.json")
     if os.path.getsize(version_file) == 0:
         return None
@@ -564,9 +564,17 @@ def _bakta_db_release_problem(folder):
     try:
         with open(version_file, encoding="utf-8") as handle:
             version_info = json.load(handle)
-    except (OSError, ValueError) as error:
-        # OSError: the file cannot be opened (no permission, a folder of that
-        # name). ValueError: it is not JSON, or not text at all (json's own error
+    except OSError as error:
+        # The file cannot be opened: no permission to read it, or a folder of that
+        # name. Another database would not help here, so the message asks for a
+        # look at the file itself instead of giving what_to_do.
+        return (
+            f"{where}, but its version.json cannot be opened ({error}). Bakta reads "
+            f"the database version from that file and stops when it cannot: check "
+            f"that it is a file you can read."
+        )
+    except ValueError as error:
+        # The file opens, but it is not JSON, or not text at all (json's own error
         # and UnicodeDecodeError are both kinds of ValueError).
         return (
             f"{where}, but its version.json cannot be read as JSON ({error}). Bakta "
@@ -583,11 +591,18 @@ def _bakta_db_release_problem(folder):
             f"when it cannot. {what_to_do}"
         )
     if major != BAKTA_DB_MAJOR:
+        # The version is shown with repr, so a version written as text, as in
+        # "major": "6", appears in quotes ('6'), and the message adds that it is
+        # text. It does not match because this check compares the entry with the
+        # number BAKTA_DB_MAJOR; a real Bakta version.json gives a number there.
+        shown_major = repr(major)
+        if isinstance(major, str):
+            shown_major = f"{shown_major} (text, not a number)"
         return (
-            f"{where}, whose version.json gives database version {major}, but the "
-            f"Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs database "
-            f"version {BAKTA_DB_MAJOR}.x, and stops on any other when the annotation "
-            f"step starts. {what_to_do}"
+            f"{where}, whose version.json gives database version {shown_major}, but "
+            f"the Bakta that BacFlux installs (workflow/envs/bakta.yaml) needs "
+            f"database version {BAKTA_DB_MAJOR}.x, and stops on any other when the "
+            f"annotation step starts. {what_to_do}"
         )
     return None
 

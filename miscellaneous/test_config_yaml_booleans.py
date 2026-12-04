@@ -571,7 +571,6 @@ class TestConfigYamlBooleans(unittest.TestCase):
             ("json_list", "[6, 0]\n", "no \"major\" entry"),
             ("no_major", '{"date": "2025-02-24", "minor": 0, "type": "full"}\n',
              "no \"major\" entry"),
-            ("a_folder", None, "cannot be read as JSON"),
         )
         for name, content, fragment in cases:
             with self.subTest(case=name):
@@ -582,6 +581,32 @@ class TestConfigYamlBooleans(unittest.TestCase):
                               f"version.json", output)
                 self.assertIn(fragment, output)
                 self.assertNotIn("Traceback", output, output[-3000:])
+
+    def test_a_bakta_version_file_that_cannot_be_opened_asks_to_check_the_file(self):
+        # A version.json that cannot be opened (here a folder of that name, which
+        # no user, root included, can open as a file) is a problem of the file,
+        # not of the database release: the message says to check the file, and
+        # does not send the user off to download another database.
+        bakta = self.release_stub("bakta_db", "a_folder", None)
+        status, output = self.dry_run({"directories.bakta_db": bakta})
+        self.assertEqual(status, 1, output[-3000:])
+        self.assertIn(f"[BacFlux] directories.bakta_db is '{bakta}', but its version.json "
+                      f"cannot be opened", output)
+        self.assertIn("check that it is a file you can read", output)
+        self.assertNotIn("Point it at a complete Bakta", output)
+        self.assertNotIn("Traceback", output, output[-3000:])
+
+    def test_a_bakta_version_written_as_text_stops_and_says_it_is_text(self):
+        # "major": "6" is text, not the number 6 that the check compares with. The
+        # message shows the value in quotes and says that it is text, so that it
+        # does not read as "version 6 found, version 6.x needed".
+        bakta = self.release_stub("bakta_db", "major_as_text",
+                                  '{"date": "2025-02-24", "major": "6", "minor": 0, '
+                                  '"type": "full"}\n')
+        self.assert_stops({"directories.bakta_db": bakta}, None,
+                          f"[BacFlux] directories.bakta_db is '{bakta}', whose version.json "
+                          f"gives database version '6' (text, not a number)",
+                          "needs database version 6.x")
 
     def test_a_gtdb_release_older_than_r232_stops(self):
         # GTDB-Tk 2.7.2 fails on an older release at the taxonomy step, so the run
