@@ -36,5 +36,9 @@ it only when a published barcode sits in front of it
 
 Both files are read through rule `params`, not as inputs: a file in the repository gets a new
 modification time at every checkout, and as an input that alone would re-run the trimming,
-and with it the assembly, of every long-read sample in an existing output folder. A change to
-these files therefore does not re-run anything by itself.
+and with it the assembly, of every long-read sample in an existing output folder. As params
+they re-run nothing when BacFlux is updated in place (`git pull`) and launched from the same
+folder. The paths are absolute, built from the folder BacFlux sits in, so a copy of BacFlux in
+another folder, launched from the old launch folder with its `.snakemake/` records, changes
+these params and re-runs the steps that read them, and everything after those steps. A change
+to these files does not re-run anything by itself.

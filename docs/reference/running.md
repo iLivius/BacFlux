@@ -417,10 +417,19 @@ An interruption leaves two conditions to check.
   same working directory.
 
 Changing the config can be enough to mark a step out of date on its own.
-Snakemake compares more than file timestamps: a changed rule parameter, script or
-conda environment counts too (`--rerun-triggers` defaults to
+Snakemake compares more than file timestamps: a changed rule command, parameter,
+list of input files or conda environment counts too (`--rerun-triggers` defaults to
 `code input mtime params software-env`). A dry run answers "what would re-run?"
 directly, and faster than reasoning about it.
+
+One kind of change is invisible to that comparison: an edit inside one of BacFlux's
+helper scripts in `workflow/scripts/`. Each of the 24 rules that run one gives its
+command the script's path, not the script's content: 23 pass the path as a
+parameter, and `plasmid_concordance` names the script inside the command itself. So
+after an edit Snakemake sees the same command and the same parameters, and a
+finished step keeps what the old script wrote. This is on purpose: otherwise an edit
+to a script's comments would redo every step after it, which for the contig selector
+is most of a run.
 
 The same comparison applies after updating BacFlux. A new release changes rule
 code and environments, so the first run in an existing output directory plans
@@ -432,6 +441,20 @@ changes to rule code, parameters, input file lists and software environments,
 including your own configuration changes, so the directory can end up holding
 results made under different settings. Otherwise finish the project with the
 release it was started with, or use a new output directory for the updated workflow.
+
+When BacFlux is updated in place (`git pull`) and launched from the same directory,
+as recommended above, a release that changes only a helper script re-makes nothing
+by itself. When such a change alters what a script writes, the release notes say so
+under *Before you upgrade* and name the steps to redo, for example
+`--forcerun amr_workbook multiqc`, adding `traits_workbook` when `traits.run` is
+true (Snakemake stops on a rule name the run does not define); Snakemake then also
+redoes every step that depends on them. A copy of BacFlux in another folder is a
+different case, because the script paths are absolute, built from the folder
+BacFlux sits in. Launched from the old launch directory, with `--snakefile` naming
+the new copy, it gives the 23 rules that take their script as a parameter a new
+value for it, so Snakemake redoes them and every step after them, which is most of
+the run. Launched from its own root, the copy finds no records of the earlier runs,
+so Snakemake compares only file timestamps for the results already there.
 
 !!! warning "`--ignore-incomplete` and `--keep-incomplete` are not resume flags"
 

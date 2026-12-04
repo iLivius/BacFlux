@@ -478,8 +478,13 @@ rule univec_illumina:
 #           workflow/data/adapters/ont_chtd.fasta and univec_pacbio_mgi.fasta) go in
 #           as a param, not an input: a file in the repository gets a new modification
 #           time at every checkout, and as an input that alone would re-run every
-#           sample's screen and the MultiQC report. The cost: a change to a shipped
-#           list does not re-run the screen by itself.
+#           sample's screen and the MultiQC report. As a param it re-runs nothing when
+#           BacFlux is updated in place (git pull) and launched from the same folder.
+#           The paths, like the script's, are absolute, built from the folder BacFlux
+#           sits in (WORKFLOW_DIR), so a copy of BacFlux in another folder, launched
+#           from the old launch folder with its .snakemake/ records, changes both
+#           params and re-runs every sample's screen and the MultiQC report.
+#           The cost: a change to a shipped list does not re-run the screen by itself.
 # Does:     python adapter_screen.py prepare. It joins every adapter record into one
 #           query FASTA, and writes the genome with each CIRCULAR contig extended by
 #           its own first 200 bp: a circular contig's ends are an arbitrary cut, and

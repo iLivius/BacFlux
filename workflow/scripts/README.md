@@ -46,7 +46,10 @@ that import to gain a tidier listing, which is a bad trade.
 reads) and `20_qc/adapter_screen.py` (the search of the finished genome for adapters) both
 use the adapter sequences that ship with BacFlux, so those sit in a folder of their own,
 `workflow/data/adapters/`, with a README naming the source of every record. The rules read
-them through `params`, not as inputs, so a checkout of the repository re-runs nothing.
+them through `params`, not as inputs, so updating the repository in place (`git pull`) and
+launching from the same folder re-runs nothing. The paths are absolute, so a copy of BacFlux
+in another folder, launched from the old launch folder, re-runs the steps that read them
+(`workflow/data/adapters/README.md` says more).
 
 ## Two files inside `40_annotation/` are data, not scripts
 

@@ -83,6 +83,12 @@ if ONT_ADAPTER_TRIM:
     #           repository gets a new modification time at every checkout or update,
     #           and as an input that alone would re-run the scan, the trimming and the
     #           whole assembly of every long-read sample in an existing output folder.
+    #           As a param it re-runs nothing when BacFlux is updated in place (git
+    #           pull) and launched from the same folder. Its path, like the script's,
+    #           is absolute, built from the folder BacFlux sits in (WORKFLOW_DIR), so
+    #           a copy of BacFlux in another folder, launched from the old launch
+    #           folder with its .snakemake/ records, changes both params and re-runs
+    #           the scan and everything after it.
     #           The cost: a change to the list does not re-run anything by itself.
     #           The last line of the command copies the script's [BacFlux] summary
     #           line, and any NOTE, from the log to the console.
