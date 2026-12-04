@@ -49,13 +49,15 @@
 #     phix_link wherever there are short reads, and card_link there too unless
 #     directories.card_db names a copy of CARD. That is why the nanopore and
 #     contigs blocks below are shorter, not an oversight.
-#   For a pure parse check, stub the input dirs and the five databases first, e.g.:
-#         mkdir -p /tmp/bf/in/illumina && touch /tmp/bf/in/illumina/S1_R1.fastq.gz /tmp/bf/in/illumina/S1_R2.fastq.gz
-#         mkdir -p /tmp/bf/in/nanopore && touch /tmp/bf/in/nanopore/S1_ont.fastq.gz
-#         mkdir -p /tmp/bf/in/contigs  && touch /tmp/bf/in/contigs/S1.fasta
-#         mkdir -p /tmp/bf/db/bakta /tmp/bf/db/NCBI_core_nt /tmp/bf/db/eggnog /tmp/bf/db/gtdbtk/metadata /tmp/bf/db/platon
-#         touch /tmp/bf/db/bakta/version.json /tmp/bf/db/eggnog/eggnog.db /tmp/bf/db/gtdbtk/metadata/metadata.txt /tmp/bf/db/platon/mps.dmnd
-#         touch /tmp/bf/db/NCBI_core_nt/core_nt.nal /tmp/bf/db/NCBI_core_nt/nodes.dmp /tmp/bf/db/NCBI_core_nt/names.dmp
+#   For a pure parse check, stub the input dirs and the five databases first, in
+#   a folder of your own: set BF to any folder you can write to, e.g.:
+#         BF=/path/to/bf
+#         mkdir -p $BF/in/illumina && touch $BF/in/illumina/S1_R1.fastq.gz $BF/in/illumina/S1_R2.fastq.gz
+#         mkdir -p $BF/in/nanopore && touch $BF/in/nanopore/S1_ont.fastq.gz
+#         mkdir -p $BF/in/contigs  && touch $BF/in/contigs/S1.fasta
+#         mkdir -p $BF/db/bakta $BF/db/NCBI_core_nt $BF/db/eggnog $BF/db/gtdbtk/metadata $BF/db/platon
+#         touch $BF/db/bakta/version.json $BF/db/eggnog/eggnog.db $BF/db/gtdbtk/metadata/metadata.txt $BF/db/platon/mps.dmnd
+#         touch $BF/db/NCBI_core_nt/core_nt.nal $BF/db/NCBI_core_nt/nodes.dmp $BF/db/NCBI_core_nt/names.dmp
 #   then point input.<mode>_dir and the five directories.*_db keys at those real
 #   dirs (nodes.dmp and names.dmp also let the dry run plan the BlobTools step,
 #   which takes both as inputs; the empty core_nt.nal stands in for the BLAST
