@@ -638,10 +638,11 @@ if not CHECKVDB:
 # caller's region reads `uncertain`, not `yes`.
 #
 # GRACEFUL EMPTY-INPUT HANDLING (BacFlux "degrade, don't hard-fail" convention): a
-# virus-free genome is common, and both callers can emit an empty or absent virus
-# FASTA. `checkv end_to_end` errors on an empty input, which would fail the whole
-# sample. So we test the FASTA first and, if it holds no sequences, write a
-# header-only quality_summary.tsv and skip CheckV instead of crashing the run.
+# virus-free genome is common, and both callers can leave an empty or absent virus
+# FASTA (their region tables always keep the header line). `checkv end_to_end`
+# errors on an empty input, which would fail the whole sample. So we test the
+# FASTA first and, if it holds no sequences, write a header-only
+# quality_summary.tsv and skip CheckV instead of crashing the run.
 rule viral_quality:
     input:
         caller_dir = CHECKV_CALLER_DIR,

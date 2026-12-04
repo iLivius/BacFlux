@@ -759,6 +759,64 @@ def test_without_the_mobilome_module_the_workbook_says_not_assessed(tmp_path):
     assert sheet_rows(sheets, "Mobility_evidence")[0]["note"].startswith("The mobilome module")
 
 
+# A genome with no viral region. Both virus callers keep their region table,
+# header line included, when they find nothing: these are the real headers of
+# VirSorter2 2.2.4's final-viral-boundary.tsv and of geNomad 1.12.0's
+# {prefix}_virus_summary.tsv. Rule viral_quality (shared/70_phage.smk) then
+# finds no virus sequence to grade, so it skips CheckV, writes a header-only
+# quality_summary.tsv and no contamination.tsv.
+VS2_FULL_HEADER = ["seqname", "trim_orf_index_start", "trim_orf_index_end", "trim_bp_start",
+                   "trim_bp_end", "trim_pr", "trim_pr_max", "prox_orf_index_start",
+                   "prox_orf_index_end", "prox_bp_start", "prox_bp_end", "prox_pr",
+                   "prox_pr_max", "partial", "full_orf_index_start", "full_orf_index_end",
+                   "full_bp_start", "full_bp_end", "pr_full", "arc", "bac", "euk", "vir",
+                   "mix", "unaligned", "hallmark_cnt", "group", "shape", "seqname_new",
+                   "final_max_score", "final_max_score_group"]
+GENOMAD_VIRUS_HEADER = ["seq_name", "length", "topology", "coordinates", "n_genes",
+                        "genetic_code", "virus_score", "fdr", "n_hallmarks",
+                        "marker_enrichment", "taxonomy"]
+
+
+@pytest.mark.parametrize("caller, caller_name, table, header", [
+    ("virsorter2", "VirSorter2", "07.phages/virsorter/SAMPLE1/final-viral-boundary.tsv",
+     VS2_FULL_HEADER),
+    ("genomad", "geNomad",
+     "07.phages/genomad/SAMPLE1/contigs_final_summary/contigs_final_virus_summary.tsv",
+     GENOMAD_VIRUS_HEADER),
+])
+def test_a_genome_with_no_viral_region_answers_no_for_every_gene(tmp_path, caller,
+                                                                 caller_name, table, header):
+    """No viral region: 0 regions, and 'no' for every phage answer.
+
+    The output folder of make_output_folder() is changed to what a virus-free
+    genome leaves: the caller's region table with its header line only, CheckV's
+    quality_summary.tsv with its header line only, and no contamination.tsv.
+    The workbook must count 0 regions and answer 'no' for every gene, neither
+    stopping nor answering 'uncertain'. In the unchanged folder phageGene sits in
+    a viral region and reads 'yes', so the test would notice the region staying.
+    """
+    words = make_output_folder(tmp_path)
+    out = tmp_path / "out"
+    region_table = write_tsv(out / table, header, [])
+    write_tsv(out / "07.phages/checkv/SAMPLE1/quality_summary.tsv", QUALITY_HEADER, [])
+    os.remove(out / "07.phages/checkv/SAMPLE1/contamination.tsv")
+    words[words.index("--phage-caller") + 1] = caller
+    words[words.index("--viral-table") + 1] = region_table
+
+    sheets, _counts = fr.build_amr_workbook(fr.make_parser().parse_args(words))
+
+    assert sheet_rows(sheets, "Viral_regions") == []
+    run_qc = {row["item"]: row for row in sheet_rows(sheets, "Run_QC")}
+    assert run_qc["virus regions"]["detail"] == f"{caller_name}: 0 regions"
+    assert run_qc["CheckV quality"]["detail"] == "0 rows"
+    assert run_qc["CheckV parts"]["value"] == "absent"
+    for sheet_name in ("AMR_loci", "Virulence_loci"):
+        rows = sheet_rows(sheets, sheet_name)
+        assert rows, sheet_name
+        for row in rows:
+            assert (row["phage"], row["phage_regions"]) == ("no", "NA"), sheet_name
+
+
 def test_the_three_mobilome_tables_go_together(tmp_path):
     words = make_output_folder(tmp_path)
     words = words[:words.index("--mobility")]
