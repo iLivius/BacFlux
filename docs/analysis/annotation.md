@@ -56,7 +56,7 @@ The settings that are worth knowing:
 | `--translation-table` | `11` | the bacterial genetic code |
 | `--min-contig-length` | `500` | contigs shorter than this are not annotated |
 | `--keep-contig-headers` | — | keeps the assembler's contig names, so coordinates in every later stage refer to the same sequence IDs |
-| `--locus-tag` | derived | the sample name, with anything outside letters, digits and `_ . -` replaced by `_`, then cut to 24 characters. Bakta rejects some characters in a locus tag; your sample name itself is untouched. A sample name with a character outside plain ASCII stops the run at start-up: Bakta refuses a letter outside ASCII in a locus tag, and BacFlux refuses every other character outside ASCII as well, to keep the rule plain |
+| `--locus-tag` | derived | the sample name, with anything outside letters, digits and `_ . -` replaced by `_`, then cut to 24 characters. Bakta rejects some characters in a locus tag; your sample name itself is untouched. A sample name with a character outside plain ASCII stops the run at start-up: Bakta refuses some characters outside ASCII in a locus tag (`ü`, `α`, `²`), and BacFlux refuses all of them, to keep the rule plain |
 | `--strain` | sample name | what appears in the GenBank header |
 
 The database is `directories.bakta_db` and must be **v6.0** — Bakta 1.12.1 refuses an

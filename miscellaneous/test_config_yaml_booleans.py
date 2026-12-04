@@ -59,10 +59,11 @@ names, or the run stops with a [BacFlux] message naming both files and the folde
 
 A sample name with a character outside plain ASCII (an umlaut, a Greek letter, a
 digit of another script, an en dash) stops the run with a [BacFlux] message naming
-the sample. The name becomes Bakta's locus-tag prefix, where Bakta refuses a letter
-outside ASCII; every other character outside ASCII is refused too, to keep the rule
-plain. In an ASCII name, each character other than a letter, a digit, _ . or -
-becomes one _ in the locus tag, which is cut to 24 characters.
+the sample. The name becomes Bakta's locus-tag prefix, where Bakta refuses some of
+these characters (a letter such as ü or α, a numeral such as ²); BacFlux refuses
+all of them, to keep the rule plain. In an ASCII name, each character other than a
+letter, a digit, _ . or - becomes one _ in the locus tag, which is cut to 24
+characters.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
@@ -900,12 +901,12 @@ class TestConfigYamlBooleans(unittest.TestCase):
 
     # ── Sample names and the Bakta locus tag ──
     # The sample name becomes Bakta's locus-tag prefix (bakta_locus_tag in
-    # 00_common.smk), where Bakta refuses a letter outside ASCII.
-    # _check_sample_names stops the run at start-up on a name with any character
-    # outside plain ASCII: on a letter, instead of letting Bakta stop after the
-    # assembly, and on any other one too, to keep the rule plain. Each test
-    # writes its stub samples into a folder of its own, so the class's SAMPLE1
-    # folders stay as they are.
+    # 00_common.smk), where Bakta refuses a letter outside ASCII, and a numeral
+    # that is not an ordinary digit (², ½). _check_sample_names stops the run at
+    # start-up on a name with any character outside plain ASCII: on those,
+    # instead of letting Bakta stop after the assembly, and on any other one
+    # too, to keep the rule plain. Each test writes its stub samples into a
+    # folder of its own, so the class's SAMPLE1 folders stay as they are.
 
     def stub_samples(self, folder_name, sample, suffixes):
         """Empty input files named <sample><suffix>, one per suffix, in a new
