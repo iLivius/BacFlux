@@ -511,17 +511,30 @@ def _temporary_folder():
     #             value may be a Python expression rather than a path.
     #
     # Snakemake keeps the --default-resources it was given in
-    # workflow.resource_settings.default_resources (None when the option was not
-    # given): an object whose .args lists them as name=value texts, in Snakemake
-    # 9.14.6 and 9.27.1 alike. Snakemake's own default is the text
-    # tmpdir=system_tmpdir, also in the --default-resources it hands on to a job it
-    # sends to a cluster; any other tmpdir= text is a folder the user named.
+    # workflow.resource_settings.default_resources. Started from the command line,
+    # it holds an object whose .args lists them as name=value texts; in Snakemake
+    # 9.27.1 it is None when the option was not given, and in 9.14.6 it is then an
+    # object listing only Snakemake's own default, tmpdir=system_tmpdir. A Python
+    # program that drives Snakemake through its programming interface, instead of
+    # the command line, may give a plain name -> value mapping (Snakemake 9.27.1
+    # accepts one), which has no .args: its entries are turned into the same
+    # name=value texts. Snakemake's own default is the text tmpdir=system_tmpdir,
+    # also in the --default-resources it hands on to a job it sends to a cluster;
+    # any other tmpdir= text is a folder the user named. (Such a mapping without a
+    # tmpdir entry gives the jobs no tmpdir resource at all, so Snakemake hands
+    # them no TMPDIR, and they keep the TMPDIR of the program that started
+    # Snakemake: the folder chosen below does not reach them then.)
     snakemake_defaults = workflow.resource_settings.default_resources
-    if snakemake_defaults is not None:
-        for setting in snakemake_defaults.args:
-            name, _, value = setting.partition("=")
-            if name == "tmpdir" and value != "system_tmpdir":
-                return None, TMP_DIR_FROM_SNAKEMAKE
+    default_settings = []
+    if snakemake_defaults is not None and hasattr(snakemake_defaults, "args"):
+        default_settings = snakemake_defaults.args
+    elif snakemake_defaults is not None:
+        for name, value in snakemake_defaults.items():
+            default_settings.append(f"{name}={value}")
+    for setting in default_settings:
+        name, _, value = setting.partition("=")
+        if name == "tmpdir" and value != "system_tmpdir":
+            return None, TMP_DIR_FROM_SNAKEMAKE
 
     configured = (config.get("directories") or {}).get("tmp_dir")
     _stop_on_yaml_bool("directories.tmp_dir", configured, "the path of a folder")

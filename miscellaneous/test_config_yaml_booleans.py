@@ -88,7 +88,10 @@ named with --default-resources is left to Snakemake, unchecked. Every other test
 runs with directories.tmp_dir set to a short path that cannot be created
 (TMP_DIR_FOR_TESTS), so the length check passes wherever the test's temporary
 directory is, also when TMPDIR names a deep folder; a dry run never creates it.
-At the end of a run that succeeded, BacFlux deletes the default folder,
+TemporaryFolderChoiceTest calls the function that makes the choice directly,
+without Snakemake, with --default-resources in both shapes Snakemake hands it
+over: from the command line, and as a plain mapping from a Python program. At
+the end of a run that succeeded, BacFlux deletes the default folder,
 <output_dir>/tmp, and no other; RemoveDefaultTemporaryFolderTest calls the
 function that does it directly, without Snakemake.
 
@@ -108,6 +111,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 import yaml
@@ -1729,6 +1733,81 @@ class RemoveDefaultTemporaryFolderTest(unittest.TestCase):
         self.assertIn("[BacFlux] NOTE: the run succeeded, but BacFlux could not delete", printed)
         self.assertIn("Permission denied", printed)
         self.assertTrue(os.path.isfile(os.path.join(locked, "part.tsv")))
+
+
+class TemporaryFolderChoiceTest(unittest.TestCase):
+    """How the choice of the folder for temporary files reads --default-resources.
+
+    _temporary_folder() in 00_common.smk leaves the folder to Snakemake when its
+    --default-resources names a tmpdir, and chooses one itself otherwise. Snakemake
+    hands those settings over in one of two shapes. From the command line: an
+    object whose .args lists them as name=value texts, with Snakemake's own default,
+    tmpdir=system_tmpdir, among them whenever --default-resources is given at all
+    (TestConfigYamlBooleans dry-runs that case for real). From a Python program
+    that drives Snakemake through its programming interface: possibly a plain
+    name -> value mapping, which has no .args. These tests call the function on
+    both shapes, without Snakemake. As in RemoveDefaultTemporaryFolderTest,
+    setUpClass copies the function's text and the four TMP_DIR_FROM_* texts out of
+    the file, and runs that code with stand-ins for what the function reads from
+    the rest of 00_common.smk: the config, Snakemake's workflow object, OUT, and
+    the check for YAML's on/off (_stop_on_yaml_bool), which lets text through.
+    """
+
+    # The folder the stand-in config names in directories.tmp_dir: the one
+    # BacFlux picks whenever --default-resources leaves the choice to it.
+    FROM_CONFIG = "/nonexistent/from_config"
+
+    @classmethod
+    def setUpClass(cls):
+        common = os.path.join(REPO, "workflow", "rules", "shared", "00_common.smk")
+        with open(common) as handle:
+            text = handle.read()
+        # The four lines TMP_DIR_FROM_... = "...": where the folder came from.
+        constants = re.findall(r'^TMP_DIR_FROM_[A-Z]+ = "[^"\n]*"$', text, re.MULTILINE)
+        assert len(constants) == 4, constants
+        # The function: from its def line to the next line that starts at the left
+        # margin (the next top-level statement); its own lines are all indented.
+        start = text.index("def _temporary_folder(")
+        end = re.compile(r"\n(?=\S)").search(text, start).start()
+        code = "\n".join(constants) + "\n\n" + text[start:end] + "\n"
+        cls.namespace = {
+            "os": os,
+            "config": {"directories": {"tmp_dir": cls.FROM_CONFIG}},
+            "OUT": "/nonexistent/out",
+            "_stop_on_yaml_bool": lambda name, value, what: None,
+        }
+        exec(code, cls.namespace)
+
+    def choose(self, default_resources):
+        """Run _temporary_folder() as if Snakemake held default_resources; return
+        its (folder, where it came from)."""
+        resource_settings = types.SimpleNamespace(default_resources=default_resources)
+        self.namespace["workflow"] = types.SimpleNamespace(resource_settings=resource_settings)
+        return self.namespace["_temporary_folder"]()
+
+    def test_command_line_settings_without_a_named_tmpdir_leave_the_choice_to_bacflux(self):
+        # No --default-resources at all (None in Snakemake 9.27.1), and one without
+        # a tmpdir, as in the cluster command of the docs: Snakemake still lists
+        # its own default, tmpdir=system_tmpdir, which names no folder.
+        chosen_by_bacflux = (self.FROM_CONFIG, self.namespace["TMP_DIR_FROM_CONFIG"])
+        self.assertEqual(self.choose(None), chosen_by_bacflux)
+        command_line = types.SimpleNamespace(
+            args=["mem_mb=8000", "runtime=240", "tmpdir=system_tmpdir"])
+        self.assertEqual(self.choose(command_line), chosen_by_bacflux)
+
+    def test_a_tmpdir_named_on_the_command_line_is_left_to_snakemake(self):
+        command_line = types.SimpleNamespace(
+            args=["mem_mb=8000", "tmpdir='/nonexistent/flag_tmp'"])
+        self.assertEqual(self.choose(command_line),
+                         (None, self.namespace["TMP_DIR_FROM_SNAKEMAKE"]))
+
+    def test_a_plain_mapping_from_a_python_program_is_read_too(self):
+        # A plain mapping has no .args: its entries are read instead, so it
+        # neither stops the start-up code with an error nor hides a tmpdir.
+        self.assertEqual(self.choose({"mem_mb": 1000}),
+                         (self.FROM_CONFIG, self.namespace["TMP_DIR_FROM_CONFIG"]))
+        self.assertEqual(self.choose({"mem_mb": 1000, "tmpdir": "/nonexistent/api_tmp"}),
+                         (None, self.namespace["TMP_DIR_FROM_SNAKEMAKE"]))
 
 
 class ConfigBlockListTest(unittest.TestCase):
