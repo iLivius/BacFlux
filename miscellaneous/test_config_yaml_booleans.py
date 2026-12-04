@@ -84,7 +84,10 @@ TMPDIR of the shell unless it is /tmp, and <output_dir>/tmp; the dry run shows t
 folder each planned job gets, as tmpdir= on its resources: line. A folder whose
 path is longer than 75 bytes stops the run (bytes, not letters: a letter with an
 accent counts two or more), and so does tmp_dir written as a bare off; a tmpdir
-named with --default-resources is left to Snakemake, unchecked. Every other test
+named with --default-resources is left to Snakemake, unchecked, while
+--default-resources without a tmpdir, as in the cluster command of the docs,
+leaves the choice to BacFlux. A link in tmp_dir or TMPDIR is kept as written, so
+the output names the link, never the deep folder it points to. Every other test
 runs with directories.tmp_dir set to a short path that cannot be created
 (TMP_DIR_FOR_TESTS), so the length check passes wherever the test's temporary
 directory is, also when TMPDIR names a deep folder; a dry run never creates it.
@@ -687,6 +690,52 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assertEqual(status, 0, output[-3000:])
                 self.assertIn(f"Temporary files go to '{output_dir}/tmp' (the default:", output)
                 self.assertEqual(set(self.planned_tmpdirs(output)), {output_dir + "/tmp"})
+
+    def test_default_resources_without_a_tmpdir_leave_the_choice_to_bacflux(self):
+        # The cluster command in the docs gives --default-resources without a
+        # tmpdir (account, partition, memory, time). Snakemake then still lists its
+        # own default, tmpdir=system_tmpdir, which names no folder, so BacFlux
+        # chooses the folder as usual, checks its length, and every job gets it.
+        status, output = self.dry_run(
+            {"directories.tmp_dir": TMP_DIR_FOR_TESTS},
+            extra_args=["--default-resources", "mem_mb=8000", "runtime=240"],
+            environment=self.environment_with(self.tmp.name))
+        self.assertEqual(status, 0, output[-3000:])
+        self.assertIn(f"Temporary files go to '{TMP_DIR_FOR_TESTS}' (directories.tmp_dir).",
+                      output)
+        tmpdirs = self.planned_tmpdirs(output)
+        self.assertGreater(len(tmpdirs), 10, output[-3000:])
+        self.assertEqual(set(tmpdirs), {TMP_DIR_FOR_TESTS})
+
+    def test_a_link_in_tmp_dir_or_tmpdir_is_kept_as_written(self):
+        # A short link to a deep folder keeps the path short: BacFlux makes tmp_dir
+        # and TMPDIR absolute without following links. The deep folder's path is
+        # longer than 75 bytes, so following the link would stop the run with a
+        # message naming that folder. The link itself sits in this class's
+        # temporary directory, so its own length depends on where that is: within
+        # 75 bytes the dry run succeeds and every job gets the link; past 75 the
+        # run stops, and the message names the link. Either way the output names
+        # the link, never the folder it points to.
+        deep_folder = os.path.join(self.tmp.name, "deep_" + "x" * 80)
+        os.makedirs(deep_folder, exist_ok=True)
+        link = os.path.join(self.tmp.name, "tmp_link")
+        if not os.path.lexists(link):
+            os.symlink(deep_folder, link)
+        resolved = os.path.realpath(link)
+        expected_status = 0 if len(os.fsencode(link)) <= 75 else 1
+        for tmp_dir, tmpdir, source in (
+            (link, self.tmp.name, "directories.tmp_dir"),
+            ("", link, "the TMPDIR environment variable"),
+        ):
+            with self.subTest(source=source):
+                status, output = self.dry_run({"directories.tmp_dir": tmp_dir},
+                                              environment=self.environment_with(tmpdir))
+                self.assertEqual(status, expected_status, output[-3000:])
+                self.assertIn(f"'{link}' ({source})", output, output[-3000:])
+                self.assertNotIn(deep_folder, output)
+                self.assertNotIn(resolved, output)
+                if expected_status == 0:
+                    self.assertEqual(set(self.planned_tmpdirs(output)), {link})
 
     # ── The release of the Bakta and GTDB-Tk databases ──
     # Besides looking for the probe files, the start-up code reads two of them
