@@ -1940,9 +1940,15 @@ if HAS_LONG_READS:
     BAKTA_REPLICONS_AUDIT = DIR_ASSEMBLY + "/{sample}/{sample}_replicons_audit.tsv"
     REPLICONS_SCRIPT      = os.path.join(WORKFLOW_DIR, "scripts", "15_replicons", "build_bakta_replicons.py")
 
-    # The nanopore screen runs on the reoriented assembly, so those two names must
-    # be the SAME file. Asserted rather than assumed: a future edit to either line
-    # would otherwise silently split the DAG into two parallel chains.
+    # The nanopore screen runs on the reoriented, header-trimmed assembly, so those
+    # two names must be the SAME file. No setting can make them differ: both are
+    # built from DIR_ASSEMBLY and fixed text, so only an edit to the code can.
+    # Asserted rather than assumed. Without the assert, an edit to either line runs
+    # silently whenever another rule makes the new path (rule fix_start also writes
+    # {sample}_reoriented.fasta, before the headers are trimmed, and Flye writes
+    # assembly.fasta), and the screen then reads an assembly that skipped a step;
+    # otherwise the run stops with a missing-input error that does not say why.
+    # The assert stops the run at start-up and names both paths.
     if MODE == "nanopore":
         assert DNAAPLER_FIXED == DRAFT_CONTIGS, (
             "nanopore: DNAAPLER_FIXED and DRAFT_CONTIGS must be the same path "

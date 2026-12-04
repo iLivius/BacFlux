@@ -482,6 +482,8 @@ def write_multiqc_folder(path, sections):
     folder is left alone.
     """
     folder = Path(path)
+    # Never true under Snakemake (the folder is a directory() output, removed before
+    # the job); by hand it names the option instead of mkdir's bare "File exists".
     if folder.exists() and not folder.is_dir():
         raise ValueError(f"{path}: --out-mqc must be a folder.")
     folder.mkdir(parents=True, exist_ok=True)

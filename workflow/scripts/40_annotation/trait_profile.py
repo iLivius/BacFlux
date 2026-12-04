@@ -2345,6 +2345,9 @@ def main(argv=None):
     # option.
     if args.max_gene_gap < 1:
         parser.error("--max-gene-gap must be 1 or more")
+    # The workflow always passes 4000 (TRAITS_MAX_PROTEIN_LENGTH in 00_common.smk,
+    # not a config key), so a value below 1 can only come from a run by hand. It
+    # would report every protein as not searched for structure.
     if args.max_protein_length < 1:
         parser.error("--max-protein-length must be 1 or more")
 

@@ -2129,7 +2129,11 @@ def main(argv=None):
     """Parse the command line, build the workbook's sheets and write the file."""
     args = make_parser().parse_args(argv)
     if args.command == "amr":
-        # The three mobilome tables come together or not at all.
+        # The three mobilome tables come together or not at all (the workflow passes all
+        # three or none); a partial set by hand would give sheets that contradict each
+        # other, because build_amr_workbook decides whether the mobilome ran from
+        # --ice-table alone. Run as a script, the __main__ block below prints this
+        # ValueError as a "[BacFlux] workbook:" line.
         given = [args.ice_table, args.mobility, args.mobility_audit]
         if any(given) and not all(given):
             raise ValueError("--ice-table, --mobility and --mobility-audit go together")

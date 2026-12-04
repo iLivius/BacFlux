@@ -209,6 +209,9 @@ if ONT_ADAPTER_TRIM:
         # Snakemake records the job's time and peak memory here (BENCHMARKS, 00_common.smk).
         benchmark:
             BENCHMARKS + "/trim_ont_adapters_{sample}.tsv"
+        # About the first lines of the command below: find_ont_adapter.py always writes
+        # -s <sequence> or -A into the options file, so only an options file emptied
+        # after the scan (by hand) can stop the job there.
         shell:
             """
             if [ ! -s {input.options:q} ]; then
