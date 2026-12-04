@@ -106,6 +106,7 @@ of front-end stages, so the shared stages were numbered differently in each.
 | `08.phages` | `07.phages` |
 | — | `08.mobilome` (new, opt-in) |
 | `09.report` | `09.report` |
+| — | `10.workbooks` (new: one AMR workbook per strain, and a traits workbook with `traits.run: true`) |
 
 The delivered genome is now always `02.assembly/{sample}/contigs_final.fasta`,
 whichever mode produced it, and the shared stages from `03` onwards analyse that genome.
@@ -124,7 +125,7 @@ cleaned down to results and archived.
 | **Bakta database v6.0** with Bakta 1.12.1 | download v6.0 |
 | **The virus caller is selectable.** VirSorter2 stays the default; geNomad is opt-in, and choosing it also produces a Platon + geNomad plasmid concordance table | nothing, unless you want geNomad |
 | **Phage calling now reads the delivered genome, `contigs_final.fasta`, in every mode.** v1 `BacFlux` (Illumina) scanned the draft before contaminant contigs were removed | nothing; phage calls on contigs that decontamination removes no longer appear |
-| **Six databases can be supplied from a copy you already hold** — `checkv_db`, `vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db` | set the ones you have; the download is then skipped |
+| **Eight databases can be supplied from a copy you already hold** — `checkv_db`, `vs2_db`, `antismash_db`, `dbcan_db`, `card_db`, `genomad_db`, `baktfold_db`, `ecofolddb_db`; the mobilome module's optional layers take theirs through `mobilome.<layer>.dir` | set the ones you have; the download is then skipped |
 | **The mobilome module is new and off by default** | see [the mobilome module](../mobilome/index.md) |
 | **QUAST now runs in `nanopore` mode**, which never had it, and in `hybrid` it evaluates the delivered genome as well as the Illumina draft | nothing |
 

@@ -209,7 +209,7 @@ and count as one core each. Rules whose tool stops scaling ask for less, through
 |---|---|
 | `CPUS` (the full `resources.threads`) | `map_phix`, `illumina_assembly` (SPAdes), `ont_assembly` (Flye), `map_contigs`, `map_sel_contigs`, `map_final_contigs` |
 | `capped_cpus(24)` | BLAST screening, QUAST, CheckM, Qualimap, GTDB-Tk, Bakta, eggNOG, antiSMASH, dbCAN, Baktfold (`structure_annotation`), the trait profile's `trait_structure_query` and `trait_structure_search`, BBMap→CARD, Platon, VirSorter2, geNomad, CheckV, Polypolish, Snippy, `fix_start`, Medaka **in nanopore mode** |
-| `capped_cpus(16)` | `trim_adapters` (fastp); the mobilome depth and ISOSDB mapping analyses |
+| `capped_cpus(16)` | `trim_adapters` (fastp), `trim_ont_adapters` (fastplong); the mobilome depth and ISOSDB mapping analyses |
 | `capped_cpus(8)` | NanoPlot raw and filtered QC; Medaka **in hybrid mode** (the two long-read modes carry different values, kept as they were until timings say otherwise); the mobilome tool rules (AMRFinderPlus, ISEScan, CONJScan, ICEscan, the two BLAST naming analyses); the two CheckV database rules |
 | `capped_cpus(4)` | `virsorter2_db` |
 

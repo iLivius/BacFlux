@@ -492,8 +492,8 @@ makes a plain `--cores N` a real ceiling.
 | Request | Rules |
 |---|---|
 | all of `threads` | `map_phix`, `illumina_assembly`, `ont_assembly`, `map_contigs`, `map_sel_contigs`, `map_final_contigs` |
-| `min(threads, 24)` | `blast_contigs`, `blast_final_contigs`, `genome_assembly_evaluation`, `completeness_and_contamination`, `map_evaluation`, `taxonomic_assignment`, `annotation`, `functional_annotation`, `secondary_metabolites_analysis`, `cazyme_gene_cluster`, `map_amr_db`, `plasmid_search`, `viral_identification_virsorter2`, `viral_quality`, `genomad_end_to_end`, `fix_start`, `short_read_correction`, `compare_hybrid_assemblies`, `long_read_consensus` (nanopore) |
-| `min(threads, 16)` | `trim_adapters`, `assembly_depth`, `isosdb_map` |
+| `min(threads, 24)` | `blast_contigs`, `blast_final_contigs`, `genome_assembly_evaluation`, `completeness_and_contamination`, `map_evaluation`, `taxonomic_assignment`, `annotation`, `functional_annotation`, `secondary_metabolites_analysis`, `cazyme_gene_cluster`, `structure_annotation`, `trait_structure_query`, `trait_structure_search`, `map_amr_db`, `plasmid_search`, `viral_identification_virsorter2`, `viral_quality`, `genomad_end_to_end`, `fix_start`, `short_read_correction`, `compare_hybrid_assemblies`, `long_read_consensus` (nanopore) |
+| `min(threads, 16)` | `trim_adapters`, `trim_ont_adapters`, `assembly_depth`, `isosdb_map` |
 | `min(threads, 8)` | the NanoPlot rules, `long_read_consensus` (hybrid), `checkv_db`, `checkv_db_local`, and the mobilome rules `amrfinderplus`, `isescan`, `conjscan`, `icescan`, `tncentral_blast`, `iceberg_blast` |
 | `min(threads, 4)` | `virsorter2_db` |
 | none declared | both ABRicate rules, and the small helper steps — BacFlux's own Python scripts, which run in `envs/python.yaml` |
@@ -856,7 +856,7 @@ mobilome:
 
 | Key | What it does | Default | Notes |
 |---|---|---|---|
-| `run` | Master switch for the whole module | `false` | Adds 22 rules, two tools (ISEScan and CONJscan/MacSyFinder, both from bioconda), and a model download that needs network access on first use. Those models are non-commercial — see [licensing](../about/licensing.md). |
+| `run` | Master switch for the whole module | `false` | Adds ten rules on the default path. Three of them run a tool once per sample: AMRFinderPlus (in Bakta's environment), ISEScan and CONJscan/MacSyFinder (both from bioconda). One downloads the CONJScan models, which needs network access on first use; those models are non-commercial — see [licensing](../about/licensing.md). The four optional layers below add up to twelve rules more. |
 | `max_composite_span_bp` | Two IS copies further apart than this are not called one composite transposon | `20000` | A convention, not biology. The measured distance is always reported next to the call, so a reader can disagree without re-running anything. |
 | `coverage_profile` | The fraction of an HMM profile a protein's alignment must cover before the hit is kept | `0.5` | MacSyFinder's own default, and the value at which every validation result in this documentation was measured; the sweep below also measured 0.4 and 0.3. |
 
