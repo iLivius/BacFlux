@@ -52,12 +52,13 @@ directories:
   tmp_dir:    ""               # OPTIONAL — the folder for the tools' temporary files. Used in
                                #   this order: Snakemake's --default-resources tmpdir=, if given;
                                #   this key; TMPDIR, when your shell sets it to a folder other
-                               #   than /tmp; otherwise <output_dir>/tmp. Its full path may have
-                               #   at most 75 characters, a letter with an accent counting two or
-                               #   more; BacFlux stops at start-up otherwise, as CheckM, GTDB-Tk
-                               #   and Flye make a socket file in it, and Linux limits a socket
-                               #   path to 107 characters. A relative path is made absolute, with
-                               #   any link in it kept.
+                               #   than /tmp; otherwise <output_dir>/tmp, which is deleted at the
+                               #   end of a successful run (a folder you name is never deleted).
+                               #   Its full path may have at most 75 characters, a letter with an
+                               #   accent counting two or more; BacFlux stops at start-up
+                               #   otherwise, as CheckM, GTDB-Tk and Flye make a socket file in
+                               #   it, and Linux limits a socket path to 107 characters. A
+                               #   relative path is made absolute, with any link in it kept.
                                #   Example: /path/to/short_tmp
   bakta_db:   ""               # Bakta database (also holds amrfinderplus-db/)
   blast_db:   ""               # NCBI nucleotide BLAST database folder: the database's files

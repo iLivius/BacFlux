@@ -64,6 +64,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections import namedtuple
@@ -464,7 +465,9 @@ OUT = str(Path(_required_directory_setting("output_dir")).resolve())
 # a dry run, or a start that finds nothing to do, leaves no folder behind. Nothing
 # that Snakemake or BacFlux does in Snakemake's own process needs the folder earlier:
 # the parts of Snakemake that would (conda environment files that are not on local
-# disk, and uploading the workflow to remote storage) are not used by BacFlux.
+# disk, and uploading the workflow to remote storage) are not used by BacFlux. At the
+# end of a run that succeeded, the default folder, and only the default, is deleted
+# with everything in it (remove_default_temporary_folder, below).
 #
 # The same code runs again in every process that reads this file: in a job that
 # Snakemake sends to a cluster, it runs on the compute node and decides that job's
@@ -574,6 +577,67 @@ else:
         )
     print(f"Temporary files go to '{TMP_DIR}' ({TMP_DIR_SOURCE}).")
     tempfile.tempdir = TMP_DIR
+
+
+def remove_default_temporary_folder(folder, source):
+    # Delete BacFlux's own folder for temporary files, <output_dir>/tmp, with
+    # everything in it, at the end of a run that succeeded.
+    #   Takes in: the folder and where it came from: TMP_DIR and TMP_DIR_SOURCE,
+    #             just above. Called once per run by the onsuccess: handler at the
+    #             end of workflow/Snakefile, which runs only in the main Snakemake
+    #             process and only after every job has finished. It is called
+    #             after report_run_end() has written the run's row in
+    #             logs/run_outcome.tsv and printed its line, so it cannot change
+    #             what they say; and it never raises an error (Produces, below), so
+    #             it cannot change Snakemake's exit status either.
+    #   Does:     nothing unless the folder is the default (TMP_DIR_FROM_DEFAULT).
+    #             A folder the user named, with directories.tmp_dir, TMPDIR or
+    #             --default-resources, may hold files that are not BacFlux's, so it
+    #             is never touched. The decision rests on where the folder came
+    #             from, never on comparing paths: a directories.tmp_dir that
+    #             happens to be <output_dir>/tmp is the user's folder, and stays.
+    #             A folder that is not there is fine: nothing needed it, or it is
+    #             gone already. A folder that is itself a link (to a scratch disk,
+    #             say) stays, with what it points to, and a NOTE says so: BacFlux
+    #             deletes nothing through a link. Otherwise shutil.rmtree deletes
+    #             the folder and everything in it, without following links: a link
+    #             inside the folder is removed, and the folder or file it points to
+    #             is left alone. After a real run the folder is never empty:
+    #             Bakta 1.12.1 checks its AMRFinderPlus database at start-up and
+    #             leaves one amrfinder.XXXXXX folder per genome in it.
+    #   Produces: nothing. When the folder cannot be deleted (a file in it that
+    #             another user owns, say), it prints one "[BacFlux] NOTE" line
+    #             naming the folder instead of raising an error: an error inside a
+    #             Snakemake handler would end even a run that worked with exit
+    #             status 1. After a run that failed or was stopped the handler is
+    #             not called, and the folder stays for a look at what the jobs left;
+    #             workflow/scripts/clean_workdir.sh removes it.
+    if source != TMP_DIR_FROM_DEFAULT:
+        return
+    # os.path.lexists is true for a link too, even one whose target is gone, so a
+    # link in the folder's place reaches the link check below.
+    if not os.path.lexists(folder):
+        return
+    # rmtree would refuse a link as well, but with an error text that reads badly
+    # ("[Errno None] None: ..."), so the link is caught here and the NOTE says why.
+    if os.path.islink(folder):
+        print(
+            f"[BacFlux] NOTE: the run succeeded, but its folder for temporary files, "
+            f"'{folder}', is a link, and BacFlux deletes nothing through a link, so the "
+            f"link and the folder it points to stay. Delete the run's temporary files "
+            f"there yourself.",
+            file=sys.stderr,
+        )
+        return
+    try:
+        shutil.rmtree(folder)
+    except Exception as error:
+        print(
+            f"[BacFlux] NOTE: the run succeeded, but BacFlux could not delete its folder "
+            f"for temporary files, '{folder}' ({error}). Nothing in it is needed any "
+            f"more: delete it yourself, or with workflow/scripts/clean_workdir.sh.",
+            file=sys.stderr,
+        )
 
 
 def _required_database_dir(config_key, probe_relpath, hint):

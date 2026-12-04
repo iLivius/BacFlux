@@ -376,6 +376,18 @@ How much room the temporary files of a run need has not been measured. Give the
 folder a disk with plenty of free space; by default that is the disk of the
 output folder.
 
+**At the end of the run.** After a run that succeeded, BacFlux deletes the default
+folder, `<output_dir>/tmp`, with everything in it; the tools delete most of their
+own files, but not all, and Bakta leaves a small folder for each genome. After a
+run that failed or was stopped the folder stays, with what the jobs that were cut
+short left in it, until a later run succeeds or
+[`clean_workdir.sh`](#cleaning-up-a-finished-project) removes it. A folder you
+named, with `directories.tmp_dir`, `TMPDIR` or `--default-resources`, is never
+deleted, as it may hold files that are not BacFlux's: empty it yourself. Two runs
+that write into the same output folder at the same time share its `tmp/`, and the
+first to succeed deletes it while the other may still need it, so give each run
+an output folder of its own.
+
 ## Resuming an interrupted run
 
 Snakemake rebuilds only what is missing or out of date, so an interrupted run is
@@ -456,6 +468,7 @@ whole batch stopping. Fix the one sample, then resume with `--rerun-incomplete`.
 | `.snakemake/` metadata | what is up to date, and the lock | the next run recomputes more than it needs to |
 | under `output_dir` | the databases the workflow fetches and keeps — the PhiX genome and its Bowtie2 index, CARD, antiSMASH, dbCAN, CheckV, UniVec's Illumina adapters, the phage caller's own database, and the optional Baktfold, EcoFoldDB and mobilome databases | re-downloaded or rebuilt; for PhiX and CARD, see below |
 | `output_dir/logs/` | one log per rule and sample (`LOGS` in `00_common.smk`), the benchmark files of the tool steps (`benchmarks/`) and the outcome of each run (`run_outcome.tsv`) | nothing recomputes; you lose the record |
+| `output_dir/tmp/` | the default folder for the tools' temporary files, kept only after a run that failed or was stopped, with what its jobs left there; a run that succeeds deletes it ([Temporary files](#temporary-files)) | nothing; no step reads it again |
 
 The PhiX index and CARD are kept for a reason beyond saving a download. Snakemake
 redoes every step whose input is rebuilt, or newer than that step's results:
@@ -749,25 +762,31 @@ On many clusters, project storage and the home directory provide these shared pa
 - Launch every run of a project from the same folder: the environments, and the
   records of what is up to date, are tied to the launch folder and the prefix.
 
-**Temporary files** need no shared folder. With `directories.tmp_dir` empty, the
-steps of a job use the `TMPDIR` the scheduler gives that job, often a folder on
-the node's own fast disk, unless it is `/tmp`; without one, they use
-`<output_dir>/tmp` ([Temporary files](#temporary-files)). With `tmp_dir` set,
-every job uses that folder, and Snakemake creates it on the node if it is missing.
-The length check is made again in each job, on the folder that job gets. If it
-stops the run at start-up, on the login node or in the batch job, set
-`directories.tmp_dir`, or export a short `TMPDIR` before starting Snakemake. A
-share mounted over SMB/CIFS usually cannot hold the socket files that CheckM,
-GTDB-Tk and Flye make in the folder; if the output folder is on one, set
-`directories.tmp_dir` to a folder on a local disk.
+**Temporary files** need no shared folder ([Temporary files](#temporary-files)):
+
+- With `directories.tmp_dir` empty, the steps of a job use the `TMPDIR` the
+  scheduler gives that job, often a folder on the node's own fast disk, unless it
+  is `/tmp`; without one, they use `<output_dir>/tmp`. With `tmp_dir` set, every
+  job uses that folder, and Snakemake creates it on the node if it is missing.
+- The length check is made again in each job, on the folder that job gets. If it
+  stops the run at start-up, on the login node or in the batch job, set
+  `directories.tmp_dir`, or export a short `TMPDIR` before starting Snakemake.
+- A share mounted over SMB/CIFS usually cannot hold the socket files that CheckM,
+  GTDB-Tk and Flye make in the folder. If the output folder is on one, set
+  `directories.tmp_dir` to a folder on a local disk.
+- At the end of a run that succeeded, `<output_dir>/tmp` is deleted only when
+  Snakemake itself uses it too, which in Run A means on the login node. When the
+  login node has a `TMPDIR` of its own, what the jobs left in `<output_dir>/tmp`
+  stays, for `clean_workdir.sh`.
 
 ## Cleaning up a finished project
 
 `workflow/scripts/clean_workdir.sh` strips a finished output directory down to
 results, reports and audit trails, deleting bulky intermediates (trimmed and
 filtered reads, SPAdes and Flye working directories, Medaka scratch, CheckM
-scratch, the trait profile's structure files) and every database the workflow
-keeps in the output tree. Raw input reads are never touched — they are read in
+scratch, the trait profile's structure files, and the default folder for
+temporary files, `tmp/`, which a run that failed or was stopped leaves behind)
+and every database the workflow keeps in the output tree. Raw input reads are never touched — they are read in
 place, never copied into the output tree.
 
 ```bash

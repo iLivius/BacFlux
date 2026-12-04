@@ -599,6 +599,7 @@ not a failure.
 | `05.amr/card.tar.bz2`, on the download path | The downloaded CARD archive, removed once it is unpacked into `05.amr/card_db/`, which is kept. |
 | `08.mobilome/{sample}/assembly_depth_ref/`, `isosdb_ref/` | BBMap indexes for the copy-number analysis. |
 | `09.report/multiqc_inputs/` | Relabelled CheckM and GTDB-Tk copies staged for MultiQC. |
+| `tmp/` | The tools' temporary files, when no other folder is chosen for them ([Temporary files](running.md#temporary-files)). Not a declared output: BacFlux deletes it, with everything in it, at the end of a run that succeeded. After a run that failed or was stopped it stays, with what the jobs that were cut short left in it, until a later run succeeds or `workflow/scripts/clean_workdir.sh` removes it. |
 
 Nearly every tool directory on this page is a declared Snakemake **directory** output:
 the per-sample trees written by Bakta, eggNOG, antiSMASH, dbCAN, Baktfold, QUAST,

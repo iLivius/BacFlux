@@ -401,6 +401,15 @@ case "$WORKFLOW" in
       # 04.annotation/bakta/{sample} or 04.annotation/dbcan/{sample}, they are
       # per-tool RESULTS, not scratch, and the same restraint v1 already
       # applied to Bakta/dbCAN output applies here too.
+
+      # The default folder for the tools' temporary files, <output_dir>/tmp
+      # (TMP_DIR in shared/00_common.smk), used when no other folder is named
+      # for them. The workflow deletes it at the end of a run that succeeded;
+      # after a run that failed or was stopped it stays, holding what the jobs
+      # that were cut short left behind, which no step reads again. A folder
+      # for temporary files named with directories.tmp_dir or TMPDIR outside
+      # the output folder is out of this script's reach.
+      "tmp"
     )
     ;;
 

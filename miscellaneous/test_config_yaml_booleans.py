@@ -86,6 +86,9 @@ named with --default-resources is left to Snakemake, unchecked. Every other test
 runs with directories.tmp_dir set to a short path that cannot be created
 (TMP_DIR_FOR_TESTS), so the length check passes wherever the test's temporary
 directory is, also when TMPDIR names a deep folder; a dry run never creates it.
+At the end of a run that succeeded, BacFlux deletes the default folder,
+<output_dir>/tmp, and no other; RemoveDefaultTemporaryFolderTest calls the
+function that does it directly, without Snakemake.
 
 Snakemake is looked for next to the Python running the tests, then on PATH; the
 tests are skipped when it is not found. Each dry run takes about a second.
@@ -93,8 +96,10 @@ Run with:
     pytest miscellaneous/test_config_yaml_booleans.py
 """
 
+import contextlib
 import copy
 import gzip
+import io
 import os
 import re
 import shutil
@@ -1581,6 +1586,137 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assertIn("[BacFlux] mode is illumina, but workflow/rules/illumina/ holds "
                               "no rule file", output)
                 self.assertIn("clone or download BacFlux again", output)
+
+
+class RemoveDefaultTemporaryFolderTest(unittest.TestCase):
+    """The default folder for temporary files is deleted after a success, nothing else.
+
+    remove_default_temporary_folder() in 00_common.smk is what the onsuccess: handler
+    of workflow/Snakefile calls at the end of a run that succeeded. These tests call
+    it directly, on folders made in a temporary directory; they need no Snakemake.
+    00_common.smk cannot be imported as Python (it holds Snakemake keywords such as
+    wildcard_constraints:), so setUpClass copies the function's text and the four
+    TMP_DIR_FROM_* texts it compares with out of the file, and runs that code with
+    the three modules the function uses.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        common = os.path.join(REPO, "workflow", "rules", "shared", "00_common.smk")
+        with open(common) as handle:
+            text = handle.read()
+        # The four lines TMP_DIR_FROM_... = "...": where the folder came from.
+        constants = re.findall(r'^TMP_DIR_FROM_[A-Z]+ = "[^"\n]*"$', text, re.MULTILINE)
+        assert len(constants) == 4, constants
+        # The function: from its def line to the next line that starts at the left
+        # margin (the next top-level statement); its own lines are all indented.
+        start = text.index("def remove_default_temporary_folder(")
+        end = re.compile(r"\n(?=\S)").search(text, start).start()
+        code = "\n".join(constants) + "\n\n" + text[start:end] + "\n"
+        namespace = {"os": os, "shutil": shutil, "sys": sys}
+        exec(code, namespace)
+        cls.remove = staticmethod(namespace["remove_default_temporary_folder"])
+        cls.sources = {name: namespace[name] for name in namespace if name.startswith("TMP_DIR_FROM_")}
+
+    def setUp(self):
+        # A fresh folder per test, laid out like an output folder: tmp/ for the
+        # temporary files and, beside it, logs/run_outcome.tsv, which the deletion
+        # must leave as it is. outside/ stands for a folder elsewhere on the disk
+        # that a link inside tmp/ points to.
+        self.work = tempfile.TemporaryDirectory()
+        self.output_dir = os.path.join(self.work.name, "out")
+        self.folder = os.path.join(self.output_dir, "tmp")
+        self.outside = os.path.join(self.work.name, "outside")
+        os.makedirs(os.path.join(self.output_dir, "logs"))
+        os.makedirs(self.outside)
+        self.outcome_table = os.path.join(self.output_dir, "logs", "run_outcome.tsv")
+        with open(self.outcome_table, "w") as handle:
+            handle.write("finished\toutcome\n2026-01-01T10:00:00\tsuccess\n")
+        self.precious = os.path.join(self.outside, "precious.txt")
+        with open(self.precious, "w") as handle:
+            handle.write("not BacFlux's\n")
+
+    def tearDown(self):
+        # A test may leave a folder without write permission behind it; give it
+        # back so that the temporary directory can be removed.
+        for root, folders, _files in os.walk(self.work.name):
+            for name in folders:
+                path = os.path.join(root, name)
+                if not os.path.islink(path):
+                    os.chmod(path, 0o700)
+        self.work.cleanup()
+
+    def fill_folder(self):
+        """Make tmp/ as a real run leaves it: a file, a folder within a folder, a link."""
+        nested = os.path.join(self.folder, "amrfinder.Ab12Cd", "sub")
+        os.makedirs(nested)
+        with open(os.path.join(self.folder, "scratch.txt"), "w") as handle:
+            handle.write("scratch\n")
+        with open(os.path.join(nested, "part.tsv"), "w") as handle:
+            handle.write("a\tb\n")
+        os.symlink(self.outside, os.path.join(self.folder, "link_to_outside"))
+
+    def call(self, folder, source):
+        """Run the function; return what it printed to standard error."""
+        printed = io.StringIO()
+        with contextlib.redirect_stderr(printed):
+            self.remove(folder, source)
+        return printed.getvalue()
+
+    def test_the_default_folder_goes_with_everything_in_it(self):
+        self.fill_folder()
+        printed = self.call(self.folder, self.sources["TMP_DIR_FROM_DEFAULT"])
+        self.assertEqual(printed, "")
+        self.assertFalse(os.path.lexists(self.folder))
+        # The link was removed, not followed: the folder it pointed to, and the
+        # file in it, are still there. So is the outcome table beside tmp/.
+        with open(self.precious) as handle:
+            self.assertEqual(handle.read(), "not BacFlux's\n")
+        with open(self.outcome_table) as handle:
+            self.assertEqual(handle.read(), "finished\toutcome\n2026-01-01T10:00:00\tsuccess\n")
+
+    def test_a_folder_from_any_other_source_is_left_alone(self):
+        # The decision rests on where the folder came from, never on its path: the
+        # same <output_dir>/tmp, named by the user, stays with all its contents.
+        self.fill_folder()
+        for name in ("TMP_DIR_FROM_CONFIG", "TMP_DIR_FROM_SHELL", "TMP_DIR_FROM_SNAKEMAKE"):
+            with self.subTest(source=name):
+                printed = self.call(self.folder, self.sources[name])
+                self.assertEqual(printed, "")
+                self.assertTrue(os.path.isfile(os.path.join(self.folder, "scratch.txt")))
+                self.assertTrue(os.path.islink(os.path.join(self.folder, "link_to_outside")))
+        # With --default-resources tmpdir= the start-up code has no folder (None).
+        self.assertEqual(self.call(None, self.sources["TMP_DIR_FROM_SNAKEMAKE"]), "")
+
+    def test_a_missing_folder_is_fine(self):
+        printed = self.call(self.folder, self.sources["TMP_DIR_FROM_DEFAULT"])
+        self.assertEqual(printed, "")
+        self.assertTrue(os.path.isfile(self.outcome_table))
+
+    def test_a_folder_that_is_a_link_gives_a_note_and_is_not_followed(self):
+        # BacFlux deletes nothing through a link: a link in the folder's place stays,
+        # with the folder it points to and the file in it, and one NOTE line says
+        # why, instead of an error.
+        os.symlink(self.outside, self.folder)
+        printed = self.call(self.folder, self.sources["TMP_DIR_FROM_DEFAULT"])
+        self.assertIn(f"[BacFlux] NOTE: the run succeeded, but its folder for temporary "
+                      f"files, '{self.folder}', is a link, and BacFlux deletes nothing "
+                      f"through a link", printed)
+        self.assertTrue(os.path.islink(self.folder))
+        self.assertTrue(os.path.isfile(self.precious))
+
+    @unittest.skipIf(os.geteuid() == 0, "the root user may delete a file in any folder")
+    def test_a_file_that_cannot_be_deleted_gives_a_note(self):
+        # A folder inside tmp/ without write permission: the file in it cannot be
+        # deleted, as with a file that another user's job left. The function reports
+        # it in one NOTE line and raises nothing.
+        self.fill_folder()
+        locked = os.path.join(self.folder, "amrfinder.Ab12Cd", "sub")
+        os.chmod(locked, 0o500)
+        printed = self.call(self.folder, self.sources["TMP_DIR_FROM_DEFAULT"])
+        self.assertIn("[BacFlux] NOTE: the run succeeded, but BacFlux could not delete", printed)
+        self.assertIn("Permission denied", printed)
+        self.assertTrue(os.path.isfile(os.path.join(locked, "part.tsv")))
 
 
 class ConfigBlockListTest(unittest.TestCase):

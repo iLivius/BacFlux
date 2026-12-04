@@ -14,7 +14,8 @@
 # config.mobilome.run is true (see rules/shared/80_mobilome.smk).
 # The file ends with the two handlers Snakemake runs when a run ends: they say on
 # the console whether the run succeeded and add one row to logs/run_outcome.tsv
-# in the output folder.
+# in the output folder. After a run that succeeded, the success handler also
+# deletes the default folder for the tools' temporary files, <output_dir>/tmp.
 #
 # Run from the repository root:
 #   snakemake --sdm conda --cores N --configfile config/config.yaml
@@ -228,6 +229,16 @@ rule download_all:
 # without it (an error inside a handler would otherwise end even a run that worked with exit
 # status 1).
 #
+# After a run that succeeded, onsuccess: then calls remove_default_temporary_folder()
+# (00_common.smk section 2). It deletes <output_dir>/tmp, with everything in it, when that is
+# the folder BacFlux chose for the tools' temporary files because none was named (TMP_DIR and
+# TMP_DIR_SOURCE); a folder named with directories.tmp_dir, TMPDIR or --default-resources is
+# never touched. It comes second so that the outcome is recorded first, and like
+# report_run_end() it never raises an error: a folder it cannot delete gets a
+# "[BacFlux] NOTE: ..." line. onerror: does not call it, so after a run that failed or was
+# stopped the folder stays, with whatever the jobs that were cut short left in it;
+# workflow/scripts/clean_workdir.sh removes it.
+#
 # When neither handler runs (read in the code of Snakemake 9.14.6 and 9.27.1; tested with
 # 9.27.1):
 #   * in a dry run (-n), and with the options that run no workflow, such as --unlock,
@@ -258,6 +269,7 @@ sys.dont_write_bytecode = _run_outcome_bytecode_setting
 
 onsuccess:
     _RUN_OUTCOME.report_run_end("success", log, RUN_OUTCOME_TSV)
+    remove_default_temporary_folder(TMP_DIR, TMP_DIR_SOURCE)
 
 onerror:
     _RUN_OUTCOME.report_run_end("failure", log, RUN_OUTCOME_TSV)
