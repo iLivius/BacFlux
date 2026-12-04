@@ -257,6 +257,7 @@ After a successful single-sample run, with the mobilome module off (the default)
 ├── 01.reads/isolate1/illumina/
 │   ├── isolate1_fastp.html               # trimming report; the trimmed FASTQs are temporary
 │   └── isolate1_fastp.json
+├── 02.assembly/adapter_lists/            # UniVec's Illumina adapters for the adapter screen, fetched once
 ├── 02.assembly/isolate1/
 │   ├── contigs_final.fasta               # ← the delivered genome; every later stage reads this file
 │   ├── contigs_filt.fasta                # after the length/coverage filter, before decontamination
@@ -270,7 +271,8 @@ After a successful single-sample run, with the mobilome module off (the default)
 │   │   └── bestscore.blob.blobDB.table.txt
 │   └── eval/
 │       ├── isolate1_qc_genomes.tsv       # which evaluated genome is which
-│       └── quast/  checkm/  qualimap/
+│       ├── quast/  checkm/  qualimap/
+│       └── adapter_screen/               # adapter or barcode sequence left in the genome, one row per locus
 ├── 03.taxonomy/isolate1/                 # GTDB-Tk classify_wf; the call is in classify/gtdbtk.*.summary.tsv
 ├── 04.annotation/
 │   ├── bakta/isolate1/                   # the annotation: .gff3 .tsv .faa .fna .gbff
@@ -279,7 +281,9 @@ After a successful single-sample run, with the mobilome module off (the default)
 │   └── dbcan/isolate1/                   # plus dbcan/dbcan_db_v5.1.2/, fetched once
 ├── 05.amr/
 │   ├── abricate/isolate1/                # four databases, one TSV each, plus AMR_summary.txt
-│   └── mapping/isolate1/                 # the read-based CARD leg: covstats, AMR_legend, CARD_report
+│   ├── abricate/abricate_databases.tsv   # ABRicate's list of its databases, with its version
+│   ├── mapping/isolate1/                 # the read-based CARD leg: covstats, AMR_legend, CARD_report
+│   └── card_db/                          # the CARD database for the read-based leg, fetched once and kept
 ├── 06.plasmids/isolate1/platon/
 ├── 07.phages/
 │   ├── virsorter/isolate1/  checkv/isolate1/
@@ -287,6 +291,8 @@ After a successful single-sample run, with the mobilome module off (the default)
 ├── 09.report/multiqc_report.html
 ├── 10.workbooks/isolate1_amr.xlsx        # the strain's AMR genes and their context
 └── logs/                                 # one log per job, named rule + sample
+    ├── benchmarks/                       # run time and peak memory of each tool step
+    └── run_outcome.tsv                   # one row per run: how it ended
 ```
 
 Stage numbers are the same in all four modes; a stage a mode cannot produce is
