@@ -31,8 +31,9 @@ local symlink view and never modifies, moves or deletes it.
 | `directories.platon_db` | Platon | **v1.5.0** | 2.8 GB |
 
 Two of those versions are requirements. Bakta 1.12.1 refuses a v5.x database, and
-GTDB-Tk 2.7.2 pins itself to one GTDB release and rejects R226 or older. There is no
-in-place upgrade for either.
+GTDB-Tk 2.7.2 fails on R226 or older at the taxonomy step, because it reads a
+ready-made skani sketch that the R232 folder holds and older ones lack. BacFlux
+stops at start-up in both cases. There is no in-place upgrade for either.
 
 Two further compatibility requirements concern eggNOG and Platon. The eggNOG release is
 fixed by the pinned eggnog-mapper 2.1.15, which builds its own download URL from
@@ -300,13 +301,14 @@ only that database has: `version.json` (Bakta), `nodes.dmp` (`blast_db`), `eggno
 this before any job starts, so an empty path, a typo or the folder one level above the
 database stops it with the key's name. Two of those files are also read, for the
 release: a Bakta `version.json` that gives a database version other than 6 stops the
-run, and a GTDB-Tk `metadata/metadata.txt` that names a release other than R232
-prints a `[BacFlux] WARNING`, after which the run goes on. An empty file, as in the
-dry-run stubs, is not read. `blast_db` must also hold, directly, the BLAST database
-that `parameters.nt_version` names: its `.nal` file, or its `.nin` file for a
-database in one volume, or the run stops. The databases themselves are not opened,
-so a copy that is incomplete surfaces only when its tool runs. A dry run that reaches
-the job table means the plan is sound, not that every database is complete.
+run, and so does a GTDB-Tk `metadata/metadata.txt` that names a release older than
+R232; a newer release prints a `[BacFlux] WARNING`, after which the run goes on. An
+empty file, as in the dry-run stubs, is not read. `blast_db` must also hold,
+directly, the BLAST database that `parameters.nt_version` names: its `.nal` file, or
+its `.nin` file for a database in one volume, or the run stops. The databases
+themselves are not opened, so a copy that is incomplete surfaces only when its tool
+runs. A dry run that reaches the job table means the plan is sound, not that every
+database is complete.
 
 **Disk.** The five databases under [The five you download](#the-five-you-download)
 take about 530 GB with the full Bakta database and about 450 GB with the light one,

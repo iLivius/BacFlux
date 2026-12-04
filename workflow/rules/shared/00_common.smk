@@ -504,16 +504,25 @@ PLATONDB = _required_database_dir(
 #             stop the run anyway, and this way it stops before the first job.
 #   GTDB-Tk : metadata/metadata.txt names the GTDB release on its VERSION_DATA
 #             line, e.g. VERSION_DATA=r232. The GTDB-Tk that BacFlux installs
-#             (workflow/envs/gtdbtk.yaml) is made for r232, and the tables the
-#             mobilome module uses to choose the AMRFinderPlus organism were built
-#             from GTDB r232 too (docs/analysis/amr.md). Another release only
-#             WARNS, and the run goes on: GTDB-Tk's own check of the release does
-#             not stop on another one (it logs a warning for an older release and
-#             nothing for a newer one), so a stop here could forbid a run that
-#             GTDB-Tk would finish. An older release can still fail later inside
-#             GTDB-Tk: R226, for one, has no pre-built skani sketch, which GTDB-Tk
-#             2.7.2 reads. A file that cannot be read, or that has no VERSION_DATA
-#             line, also only warns, so this check never stops a run.
+#             (2.7.2, workflow/envs/gtdbtk.yaml) is made for r232, and the tables
+#             the mobilome module uses to choose the AMRFinderPlus organism were
+#             built from GTDB r232 too (docs/analysis/amr.md).
+#             A release OLDER than r232 (r226, say) STOPS the run here, because
+#             GTDB-Tk 2.7.2 fails on it at the taxonomy step, which in the modes
+#             with reads comes after the assembly. GTDB-Tk's own check of the
+#             release only logs a warning for an older release, and goes on. Its
+#             first step, the ANI screen (it compares each genome with the GTDB
+#             representative genomes; rule taxonomic_assignment does not skip
+#             it), then runs skani on the ready-made sketch in the release
+#             folder's skani/database/ (markers.bin and the files beside it). The
+#             R232 folder holds that sketch; older folders do not (R226's
+#             skani/database/ holds the genomes themselves), so skani stops with
+#             "markers.bin not found in the folder", and GTDB-Tk stops with it.
+#             A NEWER release only WARNS, and the run goes on: GTDB-Tk's own check
+#             says nothing about it, and whether GTDB-Tk 2.7.2 can use it is not
+#             known. A file that cannot be read, has no VERSION_DATA line, or
+#             names a release whose number cannot be read also only warns: only a
+#             release known to be older stops the run.
 # An EMPTY probe file is not read. It is the stub that the header of
 # config/config_v2_test_examples.yaml makes for a dry run on a computer that does
 # not hold the databases; no real copy has an empty version.json or metadata.txt.
@@ -521,7 +530,10 @@ PLATONDB = _required_database_dir(
 # The two expected values change together with the tool pins: BAKTA_DB_MAJOR with
 # workflow/envs/bakta.yaml, GTDBTK_DB_RELEASE with workflow/envs/gtdbtk.yaml. A new
 # GTDB release also means rebuilding the AMRFinderPlus organism tables from it, and
-# updating the version table in docs/getting-started/databases.md.
+# updating the version table in docs/getting-started/databases.md. The stop for an
+# older GTDB release names GTDB-Tk 2.7.2, the version seen to fail on R226: with
+# another GTDB-Tk, check that it still cannot use an older release, and change
+# that message to match.
 # This is start-up code, part of no rule, so adding or changing it re-runs no step.
 BAKTA_DB_MAJOR = 6
 GTDBTK_DB_RELEASE = "r232"
@@ -580,7 +592,26 @@ def _bakta_db_release_problem(folder):
     return None
 
 
-def _gtdbtk_db_release_warning(folder):
+def _gtdb_release_number(release):
+    # The number in a GTDB release name, so that two releases can be put in order:
+    # "r226" gives 226 and "r232" gives 232, so r226 is the older one. Releases
+    # are compared by this number, never as text, because as text "r95" would come
+    # after "r232". An upper-case R ("R226") is read the same way. GTDB-Tk orders
+    # releases by the same number: it drops the r and reads the rest as a number
+    # (_check_package_compatibility() in its main.py).
+    #   Takes in: a release name, as metadata.txt gives it after VERSION_DATA=
+    #             (read by _gtdbtk_db_release_problem, just below), or
+    #             GTDBTK_DB_RELEASE.
+    #   Produces: the number, or None when the name is not an r followed by digits
+    #             only ("release226", say). _gtdbtk_db_release_problem then treats
+    #             that release as not known to be older, so it only warns.
+    match = re.fullmatch(r"[rR]([0-9]+)", release)
+    if match is None:
+        return None
+    return int(match.group(1))
+
+
+def _gtdbtk_db_release_problem(folder):
     # Read the GTDB release from GTDB-Tk's metadata/metadata.txt and compare it
     # with GTDBTK_DB_RELEASE.
     #   Takes in: the GTDB-Tk release folder (GTDBTKDB, just above, already
@@ -592,14 +623,20 @@ def _gtdbtk_db_release_warning(folder):
     #             release, and a later VERSION_DATA line replaces an earlier one.
     #             errors="replace" turns a byte that is not text into a stand-in
     #             character instead of an error, as the file only needs to be
-    #             searched for that one line.
-    #   Produces: a [BacFlux] WARNING line when the file cannot be read, has no
-    #             VERSION_DATA line, or names another release; None when the
-    #             release fits, or for the empty stub. The caller just below
-    #             prints it, and the run goes on.
+    #             searched for that one line. A release other than
+    #             GTDBTK_DB_RELEASE is then put in order by its number
+    #             (_gtdb_release_number, just above).
+    #   Produces: a pair (message, stops):
+    #             - for a release OLDER than GTDBTK_DB_RELEASE, the [BacFlux]
+    #               message that stops the run, and stops = True;
+    #             - for a newer release, a release whose number cannot be read, a
+    #               file that cannot be read, or one without a VERSION_DATA line, a
+    #               [BacFlux] WARNING line, and stops = False;
+    #             - for the expected release, or the empty stub, (None, False).
+    #             The caller just below stops the run, or prints the warning.
     metadata_file = os.path.join(folder, "metadata", "metadata.txt")
     if os.path.getsize(metadata_file) == 0:
-        return None
+        return None, False
     where = f"[BacFlux] WARNING directories.gtdbtk_db is '{folder}'"
     release = None
     try:
@@ -609,40 +646,69 @@ def _gtdbtk_db_release_warning(folder):
                 if parts[0] == "VERSION_DATA" and len(parts) > 1:
                     release = parts[1]
     except OSError as error:
-        return (
+        warning = (
             f"{where}, but its metadata/metadata.txt cannot be read ({error}), so its "
             f"GTDB release cannot be compared with {GTDBTK_DB_RELEASE}, the one the "
             f"GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for. "
             f"GTDB-Tk reads that file too: check that you can read it. The run goes on."
         )
+        return warning, False
     if release is None:
-        return (
+        warning = (
             f"{where}, but its metadata/metadata.txt has no VERSION_DATA line, where "
             f"GTDB-Tk reads which GTDB release the folder holds, so the release cannot "
             f"be compared with {GTDBTK_DB_RELEASE}, the one the GTDB-Tk that BacFlux "
             f"installs (workflow/envs/gtdbtk.yaml) is made for. Check that the folder "
             f"is a complete GTDB-Tk release folder. The run goes on."
         )
-    if release != GTDBTK_DB_RELEASE:
-        return (
-            f"{where}, whose metadata/metadata.txt names the release '{release}', but "
-            f"the GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for "
-            f"release {GTDBTK_DB_RELEASE}, and the tables the mobilome module uses to "
-            f"choose the AMRFinderPlus organism were built from {GTDBTK_DB_RELEASE} too. "
-            f"Point directories.gtdbtk_db at the GTDB {GTDBTK_DB_RELEASE.upper()} release "
-            f"folder, unless you chose this release on purpose. The run goes on."
+        return warning, False
+    if release == GTDBTK_DB_RELEASE:
+        return None, False
+
+    # Another release. Only one known to be OLDER than GTDBTK_DB_RELEASE stops the
+    # run, because GTDB-Tk 2.7.2 fails on it at the taxonomy step (the comment
+    # above GTDBTK_DB_RELEASE says why). A newer release, or a name whose number
+    # cannot be read, only warns.
+    found_number = _gtdb_release_number(release)
+    expected_number = _gtdb_release_number(GTDBTK_DB_RELEASE)
+    expected_folder = f"GTDB {GTDBTK_DB_RELEASE.upper()} release folder"
+    if found_number is not None and found_number < expected_number:
+        stop_message = (
+            f"[BacFlux] directories.gtdbtk_db is '{folder}', whose metadata/metadata.txt "
+            f"names the GTDB release '{release}', older than {GTDBTK_DB_RELEASE}. "
+            f"GTDB-Tk 2.7.2, the version BacFlux installs (workflow/envs/gtdbtk.yaml), "
+            f"fails on an older release at the taxonomy step (rule "
+            f"taxonomic_assignment), which in the modes with reads comes after the "
+            f"assembly: its first step compares each genome with the GTDB "
+            f"representative genomes using a ready-made skani sketch "
+            f"(skani/database/markers.bin and the files beside it), which the "
+            f"{expected_folder} holds and older ones lack. Point directories.gtdbtk_db "
+            f"at the {expected_folder}, the one holding metadata/, markers/ and "
+            f"taxonomy/; docs/getting-started/databases.md gives the download commands."
         )
-    return None
+        return stop_message, True
+    warning = (
+        f"{where}, whose metadata/metadata.txt names the release '{release}', but "
+        f"the GTDB-Tk that BacFlux installs (workflow/envs/gtdbtk.yaml) is made for "
+        f"release {GTDBTK_DB_RELEASE}, and the tables the mobilome module uses to "
+        f"choose the AMRFinderPlus organism were built from {GTDBTK_DB_RELEASE} too. "
+        f"Point directories.gtdbtk_db at the {expected_folder}, unless you chose this "
+        f"release on purpose. The run goes on."
+    )
+    return warning, False
 
 
-# Run both checks once, while the workflow is read: a Bakta problem stops the run
-# here (exit status 1), a GTDB-Tk one is printed and the run goes on.
+# Run both checks once, while the workflow is read. A Bakta problem stops the run
+# here (exit status 1), and so does a GTDB release older than GTDBTK_DB_RELEASE;
+# any other GTDB-Tk problem is printed as a warning, and the run goes on.
 _bakta_release_problem = _bakta_db_release_problem(BAKTADB)
 if _bakta_release_problem is not None:
     sys.exit(_bakta_release_problem)
-_gtdbtk_release_warning = _gtdbtk_db_release_warning(GTDBTKDB)
-if _gtdbtk_release_warning is not None:
-    print(_gtdbtk_release_warning)
+_gtdbtk_release_message, _gtdbtk_release_stops = _gtdbtk_db_release_problem(GTDBTKDB)
+if _gtdbtk_release_stops:
+    sys.exit(_gtdbtk_release_message)
+if _gtdbtk_release_message is not None:
+    print(_gtdbtk_release_message)
 
 # CheckV's path is OPTIONAL — hence .get() rather than bracket access. Unlike the
 # five required databases above, BacFlux can fetch this one itself, so naming a

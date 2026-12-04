@@ -46,10 +46,12 @@ before any job, instead of planning a run with nothing to make.
 
 Two of the five required databases are also checked for their release. A Bakta
 database whose version.json gives another major version than 6, or a version.json
-Bakta could not read either, stops the run with a [BacFlux] message. A GTDB-Tk
-database of another release than r232, or one whose release cannot be read, only
-prints a [BacFlux] WARNING, and the dry run still succeeds. Empty probe files, like
-the stubs every other test uses, are not read.
+Bakta could not read either, stops the run with a [BacFlux] message. So does a
+GTDB-Tk database of a release older than r232 (r226, say), on which GTDB-Tk 2.7.2
+fails at the taxonomy step; the releases are compared by their numbers. A newer
+release, or one whose release cannot be read, only prints a [BacFlux] WARNING, and
+the dry run still succeeds. Empty probe files, like the stubs every other test
+uses, are not read.
 
 The BLAST database is looked for too: directories.blast_db must hold, directly and
 not in a subfolder, the .nal or .nin file of the database parameters.nt_version
@@ -499,11 +501,12 @@ class TestConfigYamlBooleans(unittest.TestCase):
     # ── The release of the Bakta and GTDB-Tk databases ──
     # Besides looking for the probe files, the start-up code reads two of them
     # (00_common.smk, section 2, just after the five required databases): Bakta's
-    # version.json must give database version 6, or the run stops; a GTDB release
-    # other than r232 in GTDB-Tk's metadata/metadata.txt only prints a warning, and
-    # the run goes on. Empty probe files, like the class's own stubs, are not read.
-    # These tests write stub folders of their own, whose probe file holds text in
-    # the layout of the real file.
+    # version.json must give database version 6, or the run stops. GTDB-Tk's
+    # metadata/metadata.txt should name r232: an older release stops the run,
+    # because GTDB-Tk 2.7.2 fails on it at the taxonomy step, while a newer release
+    # only prints a warning, and the run goes on. Empty probe files, like the
+    # class's own stubs, are not read. These tests write stub folders of their own,
+    # whose probe file holds text in the layout of the real file.
 
     # Real-looking contents: the first entries of a Bakta 6.0 and a Bakta 5.1
     # version.json, all on one line.
@@ -549,6 +552,7 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 status, output = self.dry_run(changes)
                 self.assertEqual(status, 0, output[-3000:])
                 self.assertNotIn("[BacFlux] directories.bakta_db", output)
+                self.assertNotIn("[BacFlux] directories.gtdbtk_db", output)
                 self.assertNotIn("[BacFlux] WARNING directories.gtdbtk_db", output)
 
     def test_a_bakta_database_of_another_version_stops(self):
@@ -578,19 +582,45 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assertIn(fragment, output)
                 self.assertNotIn("Traceback", output, output[-3000:])
 
-    def test_a_gtdb_release_other_than_r232_warns_and_the_run_goes_on(self):
-        gtdbtk = self.release_stub("gtdbtk_db", "r226", self.gtdb_metadata("r226"))
-        status, output = self.dry_run({"directories.gtdbtk_db": gtdbtk})
-        self.assertEqual(status, 0, output[-3000:])
-        self.assertIn(f"[BacFlux] WARNING directories.gtdbtk_db is '{gtdbtk}', whose "
-                      f"metadata/metadata.txt names the release 'r226'", output)
-        self.assertIn("is made for release r232", output)
-        self.assertIn("The run goes on.", output)
+    def test_a_gtdb_release_older_than_r232_stops(self):
+        # GTDB-Tk 2.7.2 fails on an older release at the taxonomy step, so the run
+        # stops at start-up, with a [BacFlux] message that names the folder and the
+        # release and says what to do. r95 is older too, although "r95" comes after
+        # "r232" in alphabetical order: releases are compared by their numbers. An
+        # upper-case R is read the same way.
+        for release in ("r226", "R226", "r95"):
+            with self.subTest(release=release):
+                gtdbtk = self.release_stub("gtdbtk_db", release, self.gtdb_metadata(release))
+                status, output = self.dry_run({"directories.gtdbtk_db": gtdbtk})
+                self.assertEqual(status, 1, output[-3000:])
+                self.assertIn(f"[BacFlux] directories.gtdbtk_db is '{gtdbtk}', whose "
+                              f"metadata/metadata.txt names the GTDB release '{release}', "
+                              f"older than r232.", output)
+                self.assertIn("fails on an older release at the taxonomy step", output)
+                self.assertIn("Point directories.gtdbtk_db at the GTDB R232 release folder",
+                              output)
+                self.assertNotIn("Traceback", output, output[-3000:])
+
+    def test_a_gtdb_release_not_known_to_be_older_warns_and_the_run_goes_on(self):
+        # A newer release (r250), and a release whose number cannot be read: neither
+        # is known to fail in GTDB-Tk 2.7.2, so each only prints a warning, and the
+        # dry run plans the whole run, the taxonomy step included.
+        for release in ("r250", "release226"):
+            with self.subTest(release=release):
+                gtdbtk = self.release_stub("gtdbtk_db", release, self.gtdb_metadata(release))
+                status, output = self.dry_run({"directories.gtdbtk_db": gtdbtk})
+                self.assertEqual(status, 0, output[-3000:])
+                self.assertIn(f"[BacFlux] WARNING directories.gtdbtk_db is '{gtdbtk}', "
+                              f"whose metadata/metadata.txt names the release '{release}'",
+                              output)
+                self.assertIn("is made for release r232", output)
+                self.assertIn("The run goes on.", output)
+                self.assertIn("taxonomic_assignment", output)
 
     def test_a_gtdb_metadata_file_without_a_release_only_warns(self):
         # No VERSION_DATA line, and a probe that cannot be opened: GTDB-Tk's release
-        # cannot be read, which is worth a warning but, like another release, never
-        # stops the run.
+        # cannot be read, which is worth a warning but, like a newer release, never
+        # stops the run. Only a release known to be older stops it.
         cases = (
             ("no_version_line", 'RED_DIST_BAC_DICT={"d__": 0.00}\n', "has no VERSION_DATA line"),
             ("a_folder", None, "cannot be read"),

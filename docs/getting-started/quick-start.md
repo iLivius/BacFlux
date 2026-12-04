@@ -60,7 +60,7 @@ fetch for you. You download them once and give BacFlux the path:
 | `directories.bakta_db` | Bakta | **v6.0** (Bakta 1.12.1 refuses older ones) |
 | `directories.blast_db` | NCBI `core_nt` (or `nt_prok`, named in `parameters.nt_version`), plus the taxonomy files | — |
 | `directories.eggnog_db` | eggNOG diamond database | **v5.0.2** (fixed by the eggnog-mapper pin) |
-| `directories.gtdbtk_db` | GTDB | **R232** (GTDB-Tk 2.7.2 pins itself to one release) |
+| `directories.gtdbtk_db` | GTDB | **R232** (GTDB-Tk 2.7.2 fails on older ones) |
 | `directories.platon_db` | Platon | **v1.5.0** (versioned separately from Platon 1.8) |
 
 Everything else — PhiX, CARD, CheckV, dbCAN, VirSorter2, antiSMASH — is downloaded
@@ -212,11 +212,12 @@ A config with no `mode` at all stops with a `KeyError: 'mode'` from
     ```
 
     Two of those files are also read, for the release: a Bakta database whose
-    `version.json` gives another version than 6 stops the run here too, and a GTDB
-    release other than R232 prints a `[BacFlux] WARNING`, after which the run goes
-    on. Beyond that, the databases are not opened while the plan is built, so a copy
-    that is incomplete surfaces only when its tool runs. A dry run that reaches the
-    job table means the plan is sound, not that every database is complete.
+    `version.json` gives another version than 6 stops the run here too, and so does
+    a GTDB release older than R232; a newer GTDB release prints a
+    `[BacFlux] WARNING`, after which the run goes on. Beyond that, the databases are
+    not opened while the plan is built, so a copy that is incomplete surfaces only
+    when its tool runs. A dry run that reaches the job table means the plan is sound,
+    not that every database is complete.
 
 ## Step 5 — the run
 

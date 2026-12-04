@@ -64,11 +64,14 @@
 #     drives both flags: one knob. Thread count changes speed and memory only,
 #     never the classification.
 #
-# Verified 2026-07-27 while moving from GTDB R226 to R232: GTDB-Tk's own
-# COMPATIBLE_REF_DATA_VERSIONS hard-pins ONE compatible reference release per
-# tool version — 2.6.1 accepted only r220/r226, so R232 needs gtdbtk>=2.7.0
-# (pinned at 2.7.2 in workflow/envs/gtdbtk.yaml). That version bump also changes
-# how the skani reference is laid out. Under R226 the release directory shipped a
+# Verified 2026-07-27 while moving from GTDB R226 to R232: R232 needs
+# gtdbtk>=2.7.0 (pinned at 2.7.2 in workflow/envs/gtdbtk.yaml). GTDB-Tk's source
+# names the reference releases each version is made for
+# (COMPATIBLE_REF_DATA_VERSIONS; r232 alone for 2.7.2), but its own check of the
+# release at the start of a run only warns: on an older release it logs "You are
+# not using the reference data intended for this release: r232" and goes on.
+# What an older release breaks is the skani reference, whose layout changed with
+# that version bump. Under R226 the release directory shipped a
 # raw skani reference and GTDB-Tk built its OWN sketch cache the first time it
 # ran, which is why this rule used to pass --skani_sketch_dir and mkdir a
 # directory for it (2.6.1 only). From R232 the release ships that sketch
@@ -77,6 +80,16 @@
 # {gtdbtk_db}/skani/ via GTDBTK_DATA_PATH, and --skani_sketch_dir no longer
 # exists in the CLI at all (confirmed against `gtdbtk classify_wf --help`). So
 # there is nothing left for this rule to build or point at separately.
+#
+# It also means that GTDB-Tk 2.7.2 cannot use an older release folder. The first
+# step of classify_wf, the ANI screen (it compares each genome with the GTDB
+# representative genomes; this rule does not skip it), runs skani search on
+# {gtdbtk_db}/skani/database/. An R226 folder holds the genomes there, not the
+# ready-made sketch, so skani stops with "markers.bin not found in the folder"
+# and GTDB-Tk with "skani returned a non-zero exit code", as a run of this rule's
+# command on R226 showed. BacFlux therefore stops at start-up when the release
+# folder names a release older than GTDBTK_DB_RELEASE (section 2 of
+# 00_common.smk).
 #
 # Everything referenced here is defined once in 00_common.smk and never
 # re-derived: QC_GENOMES_DIR, CHECKM_STATS, GTDBTK_DIR, GTDBTKDB, LOGS,

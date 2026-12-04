@@ -26,8 +26,9 @@
 #     platon_db: mps.dmnd). Two of those files are also read, for the release:
 #     bakta_db's version.json must give database version 6 (another stops the
 #     run), and gtdbtk_db's metadata/metadata.txt is compared with GTDB release
-#     r232 (another only warns). blast_db must also hold, directly and not in a
-#     subfolder, the BLAST database that parameters.nt_version names:
+#     r232 (an older release stops the run, a newer one only warns). blast_db
+#     must also hold, directly and not in a subfolder, the BLAST database that
+#     parameters.nt_version names:
 #     core_nt.nal for core_nt (or core_nt.nin, for a database in one volume).
 #     An empty file is not read, and the databases themselves are not opened,
 #     so on a computer that does not hold them, empty stub files pass (commands

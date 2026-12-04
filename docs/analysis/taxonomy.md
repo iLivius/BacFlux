@@ -81,9 +81,14 @@ lookup, rather than assuming the two vocabularies agree.
 
 ## Version and database are pinned together
 
-GTDB-Tk hard-pins itself to **one** compatible reference release, in its own
-`COMPATIBLE_REF_DATA_VERSIONS`. Version 2.6.1 accepted only r220 and r226, so GTDB R232
-requires 2.7.0 or later; the environment pins **2.7.2**. There is no in-place upgrade
+GTDB-Tk names in its own source the GTDB reference releases each version is made for
+(`COMPATIBLE_REF_DATA_VERSIONS`). GTDB R232 needs version 2.7.0 or later, and the
+environment pins **2.7.2**, which is made for R232 alone. An older release directory,
+such as R226, does not work with it: GTDB-Tk only warns about the release, then stops
+at its ANI screen, because that screen reads a pre-built skani sketch that the R232
+folder holds and older ones lack (next paragraph). BacFlux therefore stops at
+start-up when the folder's `metadata/metadata.txt` names an older release; a newer
+one gets a `[BacFlux] WARNING`, and the run goes on. There is no in-place upgrade
 from an older release directory — download R232 and point `directories.gtdbtk_db` at it.
 Sizes and the download recipe are in
 [Reference databases](../getting-started/databases.md).

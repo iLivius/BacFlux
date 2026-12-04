@@ -77,6 +77,7 @@ execution, model downloads or the contents of every database:
 | `directories.output_dir`, or one of the five databases you provide, missing or empty | `_required_directory_setting()` |
 | one of those five databases that is not a directory, or holds something other than that database | `_required_database_dir()` |
 | a Bakta database whose `version.json` gives another database version than 6, or cannot be read | `_bakta_db_release_problem()` |
+| a GTDB-Tk database whose `metadata/metadata.txt` names a GTDB release older than R232, which the installed GTDB-Tk 2.7.2 cannot use | `_gtdbtk_db_release_problem()` |
 | a `directories.blast_db` without the `.nal` or `.nin` file of the BLAST database that `parameters.nt_version` names | just below where `NT_VERSION` is set |
 | an optional `directories.*` database path that is not a directory, or holds something other than that database, in a run that reads it | `_resolve_optional_db_dir()` |
 | an on/off key, such as `mobilome.run`, written as something other than an on/off value | `_config_bool()` |
@@ -104,9 +105,9 @@ one the read headers name (section 9c of `00_common.smk`, with the comparison in
 `header_flowcell_warning()` of `medaka_model_check.py`; see
 [the start-up check](../methods_medaka_model.md#start-up-check-against-the-read-headers)).
 The other is a `directories.gtdbtk_db` whose `metadata/metadata.txt` names a GTDB
-release other than R232, the release the installed GTDB-Tk is made for, or whose
-release cannot be read (`_gtdbtk_db_release_warning()` in section 2 of
-`00_common.smk`).
+release newer than R232, the release the installed GTDB-Tk is made for, or whose
+release cannot be read (`_gtdbtk_db_release_problem()` in section 2 of
+`00_common.smk`, which stops the run on an older release).
 
 The same parse step prints a header naming every choice the config made. Reading
 it costs nothing and catches a config you did not mean to run:

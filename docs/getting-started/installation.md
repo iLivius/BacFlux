@@ -193,11 +193,11 @@ Required database keys must exist and point to prepared databases. A missing or
 empty key, a path that is not a directory, and a directory without the file that
 only that database has all stop the run while the workflow is read, before any job
 starts. So does a Bakta database whose `version.json` gives another version than 6,
-while a GTDB release other than R232 in GTDB-Tk's `metadata/metadata.txt` prints a
-warning and the run goes on. The eight optional local-database paths get the same
-kind of check as the required ones when they are set, in a run that reads them.
-Beyond those few files, the databases are not opened then, so a successful dry run
-does not establish that every database is complete.
+and a GTDB release older than R232 in GTDB-Tk's `metadata/metadata.txt`, while a
+newer GTDB release prints a warning and the run goes on. The eight optional
+local-database paths get the same folder-and-file check when they are set, in a run
+that reads them. Beyond those few files, the databases are not opened then, so a
+successful dry run does not establish that every database is complete.
 
 ## Next
 
