@@ -396,8 +396,11 @@ relaunched with the same command. Everything that finished cleanly is kept.
 When a run ends, BacFlux says how in one line: `[BacFlux] RUN SUCCEEDED: …`, or
 `[BacFlux] ERROR run: …` with the jobs that did not finish and their logs, which are
 the place to start, and under it the `[BacFlux]` lines those jobs wrote in their logs
-(at most twenty), which usually say why a step stopped. Only Snakemake's last few
-lines (the path of its log and the time the run took) come after. After Ctrl-C, or a batch system's time limit, the line says that the
+(at most twenty), which usually say why a step stopped. After a success, a
+`[BacFlux] NOTE` follows the line in the rare case that BacFlux cannot delete the
+default folder for temporary files ([Temporary files](#temporary-files)). Only
+Snakemake's last few lines (the path of its log and the time the run took) come
+after. After Ctrl-C, or a batch system's time limit, the line says that the
 run was stopped. The outcome, the jobs and their logs are kept as one row per run in
 `logs/run_outcome.tsv` ([Output files](output.md#logsrun_outcometsv)), so the outcome
 of an earlier run can still be read once the console is gone.

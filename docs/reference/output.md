@@ -527,8 +527,10 @@ run again; Snakemake does not run a finished step again just to measure it.
 How each run ended: one row per start of Snakemake that ran jobs, the latest last.
 When a run ends, BacFlux adds the row and prints one line about it near the end of the
 console output. After a failure or a stop, the `[BacFlux]` lines of the logs of the jobs
-that did not finish follow it (see below); only Snakemake's last few lines (the path of
-its log, the time the run took and, after a failure, `WorkflowError: …`) come after:
+that did not finish follow it (see below); after a success, a `[BacFlux] NOTE` follows
+it in the rare case that BacFlux cannot delete the default folder for temporary files,
+`tmp/`. Only Snakemake's last few lines (the path of its log, the time the run took and,
+after a failure, `WorkflowError: …`) come after:
 
 ```text
 [BacFlux] RUN SUCCEEDED: every requested file is complete (outcome written to /data/out/logs/run_outcome.tsv).
