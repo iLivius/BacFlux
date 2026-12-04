@@ -92,9 +92,9 @@ Two practical consequences:
 
 | Run | Environments built |
 |-----|--------------------|
-| Any mode | blast, blobtools, quast, checkm, gtdbtk, bakta, antismash, dbcan, eggnog-mapper, abricate, platon, checkv, multiqc, python, download, and either virsorter or genomad |
+| Any mode | blast, blobtools, quast, checkm, gtdbtk, bakta, antismash, dbcan, eggnog-mapper, abricate, platon, checkv, multiqc, report (the workbooks), python, download, and either virsorter or genomad |
 | `illumina` adds | fastp, bowtie, spades, bbmap, qualimap |
-| `nanopore` adds | nanoplot, filtlong, flye, dnaapler, medaka, minimap, qualimap |
+| `nanopore` adds | nanoplot, fastplong (unless `ont_adapter: off`), filtlong, flye, dnaapler, medaka (unless `medaka_model: false`), minimap, qualimap |
 | `hybrid` adds | everything in the two rows above, plus polypolish and snippy. Bowtie2 builds the first screen's coverage track; minimap maps the long reads for the second screen, over the delivered genome |
 | `contigs` adds | minimap — its own front-end rule is plain `awk`, but BlobTools still wants a BAM, so the contigs are mapped against themselves |
 | `mobilome.run: true` adds | isescan, macsyfinder, and tncentral for the optional naming and copy-number layers |
@@ -144,9 +144,11 @@ the list above:
 | Filter, copy or stage a FASTA | `filter_contigs`, `finalize_contigs`, `stage_qc_genomes` | `awk`, `grep`, `head`, `cat`, `cp`, `mkdir`, `ls`, `dirname`, `tee` |
 | Build a symlink view of a database you already hold | `download_amr_db_local`, `cazyme_db_local`, `secondary_metabolites_db_local`, `genomad_db_local`, `virsorter2_db_local`, `structure_annotation_db_local`, `trait_db_local` | `mkdir`, `ln`, `basename` |
 
-**BacFlux's own helper scripts.** Fourteen rules — `select_contigs`,
-`screen_final_contigs`, `build_replicons`, nine rules of the mobilome module, and
-`trait_profile` and `traits_summary` of the trait profile — run their script in
+**BacFlux's own helper scripts.** Eighteen rules — `find_ont_adapter` and
+`check_ont_trimming` of the ONT adapter trimming, `adapter_search_input` and
+`screen_adapters` of the adapter screen, `select_contigs`, `screen_final_contigs`,
+`build_replicons`, nine rules of the mobilome module, and `trait_profile` and
+`traits_summary` of the trait profile — run their script in
 `workflow/envs/python.yaml`, a pinned Python with nothing else in it.
 The scripts import only Python's standard library, so there is no `pip install` step.
 

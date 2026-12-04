@@ -105,9 +105,11 @@ technology, it asks what the run *has*, not which mode it *is*: `HAS_SHORT_READS
 read-mapping analysis is gated on `HAS_SHORT_READS` because it needs reads — not because of a
 hard-coded list of mode names that a fifth mode would have to be added to.
 
-**One environment set.** 34 environment files in `workflow/envs/`: one per tool, with the version
-pinned in the file, plus `download.yaml` (wget, tar, gzip and bzip2 for the download
-rules) and `python.yaml` (Python for the helper scripts). A few tool environments carry
+**One environment set.** 36 environment files in `workflow/envs/`: one per tool, with the tool's
+version pinned in the file, plus `tncentral.yaml` (a second BLAST, with `curl` and `unzip`,
+for the optional TnCentral, ICEberg and ISOSDB layers), `download.yaml` (wget, tar, gzip
+and bzip2 for the download rules), `python.yaml` (Python for the helper scripts) and
+`report.yaml` (Python with XlsxWriter, for the workbooks). A few tool environments carry
 a second pinned package the tool needs at run time (`diamond` alongside Bakta,
 `samtools` alongside bowtie2). The merge turned up
 exactly one version drift across the four, fastp 1.0.1 against 1.1.0, which says the

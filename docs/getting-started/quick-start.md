@@ -237,7 +237,7 @@ enforcing the core budget, and rules can oversubscribe the machine. See
 [Running BacFlux](../reference/running.md) for the scheduling behaviour and
 resource measurements.
 
-A first run spends a long time on setup: a default Illumina run builds 21 of the 33
+A first run spends a long time on setup: a default Illumina run builds 22 of the 36
 conda environments in `workflow/envs/` and downloads the databases BacFlux fetches
 for itself. Environments are created under `.snakemake/conda` in the directory you
 launched from, so launching from the same place each time is what stops them being
