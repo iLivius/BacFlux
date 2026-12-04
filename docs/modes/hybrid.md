@@ -182,7 +182,6 @@ Everything `illumina` and `nanopore` write, plus:
 | Path | Contents |
 |---|---|
 | `01.reads/{sample}/illumina/{sample}_sel_R{1,2}.fastq` | the decontaminated Illumina pairs. Kept, not temporary — they are a useful deliverable, and deleting them would drag SPAdes and the whole screen back through the DAG to recreate them |
-| `02.assembly/{sample}/polypolish/` | empty at the end; every file in it is temporary |
 | `02.assembly/{sample}/snps/` | the four Snippy runs and `SNPs_summary.txt` |
 | `02.assembly/{sample}/contaminants/{sample}_final_blastout` | the second BLAST, over the delivered genome, for the plasmid stage |
 

@@ -89,7 +89,7 @@ output_dir/
 |       |-- contigs_filt.fasta                   [illumina, hybrid, contigs]
 |       |-- spades/                              [illumina, hybrid]
 |       |-- flye/  fix_start/  medaka/           [nanopore, hybrid]
-|       |-- polypolish/  snps/                   [hybrid]
+|       |-- snps/                                [hybrid]
 |       |-- {sample}_replicons.tsv  + _audit     [nanopore, hybrid]
 |       |-- {sample}_medaka_model.txt            [nanopore, hybrid]
 |       |-- contaminants/                        BLAST + BlobTools + the audit
@@ -235,7 +235,6 @@ Kept as the assembler left them, for when you need to see what happened.
 | `flye/` | `[nanopore, hybrid]` | `assembly.fasta`, Flye's `assembly_info.txt` (which carries the circularity call), and `ignore_list.txt` — the contigs Flye did not close, which dnaapler must not rotate. |
 | `fix_start/` | `[nanopore, hybrid]` | dnaapler's reoriented assembly, the header-trimmed copy, and the reorientation summary. |
 | `medaka/` | `[nanopore, hybrid]` | `consensus.fasta` and Medaka's working files. Absent when Medaka is switched off. |
-| `polypolish/` | `[hybrid]` | Empty at the end — every file in it is temporary. |
 | `snps/` | `[hybrid]` | One numbered sub-directory per Snippy run — `01.flye_snps_dir` through `04.polypolish_snps_dir` — each comparing one Oxford Nanopore stage against the Illumina assembly, plus `SNPs_summary.txt`. With Medaka off, `03` holds a `skipped.txt` instead of a comparison. |
 | `{sample}_replicons.tsv` | `[nanopore, hybrid]` | The five-column table handed to Bakta as `--replicons`: topology from Flye, replicon type from dnaapler. `{sample}_replicons_audit.tsv` beside it carries the raw numbers and a reason per contig. |
 | `{sample}_medaka_model.txt` | `[nanopore, hybrid]` | The Medaka model that was confirmed or inferred, written early so a bad model fails in seconds rather than after the assembler has run. Absent when Medaka is switched off, along with the rule that writes it. |
@@ -595,7 +594,7 @@ not a failure.
 | `02.assembly/{sample}/eval/adapter_screen/{sample}_search_contigs.fasta` | The delivered genome with each circular contig extended by its first 200 bp, for the adapter screen's BLAST search. |
 | `02.assembly/{sample}/contaminants/{sample}_map.bam`, the BlobTools JSON and coverage file | Intermediates of the screen; the BlobTools *table* is kept. |
 | `02.assembly/{sample}/eval/genomes/` | Staging copies of the assemblies under their bin ids, for QUAST, CheckM and GTDB-Tk. |
-| `02.assembly/{sample}/polypolish/` contents | Alignments and the pre-correction draft. |
+| `02.assembly/{sample}/polypolish/` | Polypolish's working folder: the per-mate alignments, their filtered copies, the pre-correction draft and Polypolish's raw output. Every file in it is temporary, and Snakemake removes the emptied folder at the end of the run. |
 | `04.annotation/eggnog/{sample}_tmp/` | emapper's scratch space. |
 | `04.annotation/traits/{sample}/{sample}_ecofolddb_hits.tsv` | The trait profile's Foldseek hit table, about 170 MB per genome, read only by the trait calls. Making the calls again later repeats the 2-minute search from the kept `structure/` folder. |
 | `04.annotation/traits/{sample}/search_tmp/` | Foldseek's scratch space for that search. |
