@@ -58,12 +58,13 @@ not in a subfolder, the .nal or .nin file of the database parameters.nt_version
 names, or the run stops with a [BacFlux] message naming both files and the folder.
 
 A sample name with a character outside plain ASCII (an umlaut, a Greek letter, a
-digit of another script, an en dash) stops the run with a [BacFlux] message naming
-the sample. The name becomes Bakta's locus-tag prefix, where Bakta refuses some of
-these characters (a letter such as ü or α, a numeral such as ²); BacFlux refuses
-all of them, to keep the rule plain. In an ASCII name, each character other than a
-letter, a digit, _ . or - becomes one _ in the locus tag, which is cut to 24
-characters.
+superscript two, a digit of another script, an en dash, a zero-width space) stops
+the run with a [BacFlux] message naming the sample and each such character, with
+its Unicode code and name. The name becomes Bakta's locus-tag prefix, where Bakta
+refuses some of these characters (a letter such as ü or α, a numeral such as ²);
+BacFlux refuses all of them, to keep the rule plain. In an ASCII name, each
+character other than a letter, a digit, _ . or - becomes one _ in the locus tag,
+which is cut to 24 characters.
 
 ONT adapter trimming gets tests of its own too: with ont_adapter: detect, as the
 template ships it, the three trimming rules are planned in nanopore and hybrid
@@ -919,20 +920,29 @@ class TestConfigYamlBooleans(unittest.TestCase):
 
     def test_a_sample_name_outside_plain_ascii_stops_naming_the_sample(self):
         # A German umlaut; the Greek letter alpha (in nanopore mode, whose
-        # discovery is its own); the Arabic-Indic digit three; and an en dash. The
-        # last three are written as Python escapes (\u03b1, \u0663 and \u2013),
-        # because some editors show right-to-left digits out of place and an en
-        # dash looks like a hyphen; Python turns each escape into the character
-        # itself, so the test uses the real characters. Bakta itself would accept
-        # the last two (its \d matches the digits of every script, and the locus
-        # tag turns the en dash into "_"), but the rule is ASCII only, for every
-        # character.
+        # discovery is its own); a superscript two; the Arabic-Indic digit three;
+        # an en dash; and a zero-width space. All but the umlaut are written as
+        # Python escapes (\u03b1, \u00b2, \u0663, \u2013 and \u200b), because
+        # some editors show right-to-left digits out of place, an en dash looks
+        # like a hyphen and a zero-width space cannot be seen; Python turns each
+        # escape into the character itself, so the test uses the real characters.
+        # Bakta itself refuses the first three (a letter, or a numeral that is not
+        # an ordinary digit) and would accept the last three (its \d matches the
+        # ordinary digits of every script, and the locus tag turns the en dash and
+        # the zero-width space into "_"), but the rule is ASCII only, for every
+        # character. The message shows each character in quotes, then its Unicode
+        # code and name; the zero-width space, which cannot be printed, appears in
+        # the quotes as its escape.
         illumina_files = ("_R1.fastq.gz", "_R2.fastq.gz")
         cases = (
-            ("illumina", "Stamm_ü1", illumina_files, "'ü'"),
-            ("nanopore", "Bacillus_\u03b13", ("_ont.fastq.gz",), "'\u03b1'"),
-            ("illumina", "S\u0663", illumina_files, "'\u0663'"),
-            ("illumina", "Strain\u20131", illumina_files, "'\u2013'"),
+            ("illumina", "Stamm_ü1", illumina_files,
+             "'ü' U+00FC LATIN SMALL LETTER U WITH DIAERESIS"),
+            ("nanopore", "Bacillus_\u03b13", ("_ont.fastq.gz",),
+             "'\u03b1' U+03B1 GREEK SMALL LETTER ALPHA"),
+            ("illumina", "isolate\u00b2", illumina_files, "'\u00b2' U+00B2 SUPERSCRIPT TWO"),
+            ("illumina", "S\u0663", illumina_files, "'\u0663' U+0663 ARABIC-INDIC DIGIT THREE"),
+            ("illumina", "Strain\u20131", illumina_files, "'\u2013' U+2013 EN DASH"),
+            ("illumina", "Strain\u200b1", illumina_files, "'\\u200b' U+200B ZERO WIDTH SPACE"),
         )
         for index, (mode, sample, suffixes, shown) in enumerate(cases):
             with self.subTest(sample=sample):
@@ -940,7 +950,8 @@ class TestConfigYamlBooleans(unittest.TestCase):
                 self.assert_stops(
                     {"mode": mode, f"input.{mode}_dir": folder}, None,
                     f"[BacFlux] Sample name '{sample}' contains characters outside "
-                    f"plain ASCII ({shown})",
+                    f"plain ASCII ({shown}).",
+                    "BacFlux accepts only plain ASCII characters in a sample name",
                     "becomes Bakta's locus-tag prefix",
                     "Rename the input files",
                 )

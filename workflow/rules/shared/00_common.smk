@@ -67,6 +67,7 @@ import re
 import shutil
 import sys
 import tempfile
+import unicodedata
 from collections import namedtuple
 from pathlib import Path
 from urllib.parse import urlparse
@@ -3578,7 +3579,8 @@ def _check_sample_names(samples):
     # refuse as a locus-tag prefix, and echo each accepted sample so the user can
     # confirm the batch before it runs. The stop message lists the characters that
     # are not allowed, each in quotes (repr), so a space shows as ' ' instead of
-    # being invisible.
+    # being invisible; a character outside ASCII is also named by its Unicode code
+    # and name (just below).
     #   Takes in: the sample names that discovery (just below) found in the input
     #             folder of the mode.
     #   Produces: nothing; it stops the run on the first bad name, in sorted order,
@@ -3612,12 +3614,27 @@ def _check_sample_names(samples):
         # appears in the message as '\u200b'.
         non_ascii = sorted(set(char for char in sample if not char.isascii()))
         if non_ascii:
-            shown = " ".join(repr(char) for char in non_ascii)
+            # Each refused character is shown in quotes (repr), then by its Unicode
+            # code and name, e.g. 'ü' U+00FC LATIN SMALL LETTER U WITH DIAERESIS.
+            # The name tells apart characters that look alike, such as an en dash
+            # (U+2013 EN DASH) and the hyphen that Bakta accepts, and it names a
+            # combining accent (U+0301, the separate accent some Mac file systems
+            # use to store é as e plus accent), which would otherwise show as a
+            # lone mark. unicodedata, part of Python's standard library, gives the
+            # name; a character without one (a control character, say) is shown
+            # as "no name".
+            shown_parts = []
+            for char in non_ascii:
+                unicode_name = unicodedata.name(char, "no name")
+                shown_parts.append(f"{char!r} U+{ord(char):04X} {unicode_name}")
+            shown = ", ".join(shown_parts)
             sys.exit(
                 f"[BacFlux] Sample name '{sample}' contains characters outside plain "
-                f"ASCII ({shown}). The sample name becomes Bakta's locus-tag prefix, "
-                f"and Bakta accepts only ASCII letters, digits, _ . and - there. "
-                f"Rename the input files using ASCII characters only (ü as ue, say)."
+                f"ASCII ({shown}). BacFlux accepts only plain ASCII characters in a "
+                f"sample name: the name becomes Bakta's locus-tag prefix, and Bakta "
+                f"refuses some characters outside ASCII there, such as a letter (ü, "
+                f"α) or a numeral that is not an ordinary digit (², ½). Rename the "
+                f"input files using ASCII characters only (ü as ue, say)."
             )
         print(f"Sample {sample} will be processed.")
 

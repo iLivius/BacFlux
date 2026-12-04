@@ -156,7 +156,7 @@ the file lists the keys:
 | `mode` | present, and one of the four | Missing: stops with a `KeyError`. Present but unrecognised, or a bare `on`/`off`: stops, listing the four |
 | `input.<mode>_dir` | set, and an existing directory | Stops naming the key |
 | input files | at least one, all sharing one extension, extension recognised | Stops listing the extensions it found |
-| sample names | none of the refused characters listed under [Input](#input-all-modes), and no character outside plain ASCII | Stops naming the offending sample and its refused characters |
+| sample names | none of the refused characters listed under [Input](#input-all-modes), and no character outside plain ASCII | Stops naming the offending sample and its refused characters; a character outside ASCII is also named by its Unicode code and name, e.g. `U+2013 EN DASH`, which tells it apart from a hyphen |
 | Illumina samples | every R1 has its R2 | Stops naming the missing mate |
 | hybrid samples | present in both input directories | Stops listing samples missing from either side |
 | `directories.output_dir` | set: not missing, blank or `""` | Stops naming the key |
