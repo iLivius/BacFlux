@@ -404,7 +404,7 @@ what not to conclude from one, is on
 
 | File | Contents |
 |---|---|
-| `multiqc_report.html` | General Statistics, then fastp, NanoStat (NanoPlot's statistics), QUAST, QualiMap, CheckM, GTDB-Tk and Bakta, with `traits.run: true` the Trait profile, then References and Software Versions. A section appears only when the mode has its tool. |
+| `multiqc_report.html` | General Statistics, then fastp, NanoStat (NanoPlot's statistics), Adapters (one row per sample: adapter or barcode sequence found in the delivered genome and, when BacFlux trimmed the Oxford Nanopore reads, the read numbers before and after trimming), QUAST, QualiMap, CheckM, GTDB-Tk and Bakta, with `traits.run: true` the Trait profile, then References and Software Versions. A section appears only when the mode has its tool; Adapters appears in every mode. |
 | `multiqc_config.yaml` | The generated config: the order of the sections and the sample renaming, kept so both can be inspected. |
 | `multiqc_report_data/` | MultiQC's parsed numbers behind the report. |
 | `bacflux_references_mqc.html` | The References section: the paper of each tool the report shows, written into the report so it can be read offline. |
