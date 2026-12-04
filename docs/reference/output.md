@@ -236,7 +236,7 @@ Kept as the assembler left them, for when you need to see what happened.
 | `fix_start/` | `[nanopore, hybrid]` | dnaapler's reoriented assembly, the header-trimmed copy, and the reorientation summary. |
 | `medaka/` | `[nanopore, hybrid]` | `consensus.fasta` and Medaka's working files. Absent when Medaka is switched off. |
 | `snps/` | `[hybrid]` | One numbered sub-directory per Snippy run — `01.flye_snps_dir` through `04.polypolish_snps_dir` — each comparing one Oxford Nanopore stage against the Illumina assembly, plus `SNPs_summary.txt`. With Medaka off, `03` holds a `skipped.txt` instead of a comparison. |
-| `{sample}_replicons.tsv` | `[nanopore, hybrid]` | The five-column table handed to Bakta as `--replicons`: topology from Flye, replicon type from dnaapler. `{sample}_replicons_audit.tsv` beside it carries the raw numbers and a reason per contig. |
+| `{sample}_replicons.tsv` | `[nanopore, hybrid]` | The five-column table handed to Bakta as `--replicons`: topology from Flye; replicon type from dnaapler, `chromosome` or `plasmid` only on a strong *dnaA* or *repA* hit and `contig` otherwise, so a closed chromosome may be typed `contig`. `{sample}_replicons_audit.tsv` beside it carries the raw numbers and a reason per contig. |
 | `{sample}_medaka_model.txt` | `[nanopore, hybrid]` | The Medaka model that was confirmed or inferred, written early so a bad model fails in seconds rather than after the assembler has run. Absent when Medaka is switched off, along with the rule that writes it. |
 
 ---

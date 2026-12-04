@@ -155,9 +155,17 @@ Two by-products are used later:
   did **not** call circular. Rotating a linear contig would move its true ends into
   the middle, so dnaapler is told to leave those alone.
 - `{sample}_all_reorientation_summary.tsv` records which start gene was found on each
-  contig and how convincingly. Together with Flye's circularity column it builds the
-  `--replicons` table handed to Bakta, so the annotation knows which sequences are
-  closed chromosomes and can call a gene that runs across the origin.
+  contig and how convincingly. Rule `build_replicons` joins it with Flye's circularity
+  column into `{sample}_replicons.tsv`, the `--replicons` table handed to Bakta. Every
+  contig Flye closed is declared circular, so Bakta can call a gene that runs across
+  the origin. A replicon type is declared only on a strong start-gene hit, one that
+  covers at least 80 % of dnaapler's reference protein at 40 % identity or more:
+  `chromosome` for *dnaA*, `plasmid` for *repA*. Every other contig is declared a
+  `contig` with Flye's topology, and `{sample}_replicons_audit.tsv` gives the reason
+  (`marker_below_threshold`, `no_marker(No_MMseqs2_hits)`, …). A closed chromosome
+  whose *dnaA* hit covers less than 80 % of the reference therefore reaches Bakta as a
+  circular `contig`. A wrong type would be written into the annotation as if it were
+  known, so the rule prefers no type to a guessed one.
 
 Headers are trimmed to their first whitespace token here, because Bakta, Platon,
 geNomad and the BLAST screen all join on that token.
