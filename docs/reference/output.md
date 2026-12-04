@@ -318,9 +318,17 @@ fetched once per output folder. See
 | Path | Contents |
 |---|---|
 | `{sample}/platon/verified_plasmids.txt` | The terminal plasmid product on the default path: the contigs Platon called plasmid, each annotated with whether its best nucleotide hit also says "plasmid". That check is **supplementary and never a filter** — a mobile element on a genuinely chromosomal contig can push both signals the same wrong way. |
-| `{sample}/platon/contigs_final.tsv` | Platon's per-contig table with its replicon-distribution score. Platon names every file after the input basename, hence `contigs_final.*`. |
-| `{sample}/platon/contigs_final.chromosome.fasta` | The contigs Platon called chromosome. |
+| `{sample}/platon/contigs_final.tsv` | One row per contig Platon called plasmid, with its length, replicon-distribution score and marker counts; only a header when it called none. Platon names every file after the input basename, hence `contigs_final.*`. |
+| `{sample}/platon/contigs_final.plasmid.fasta` | The contigs Platon called plasmid. |
+| `{sample}/platon/contigs_final.chromosome.fasta` | Every other contig, including those Platon skipped for their length: a chromosome call only for a contig of 1,000 to 499,999 bp. |
+| `{sample}/platon/contigs_final.json`, `contigs_final.log` | Platon's full results, and its log. |
 | `{sample}/{sample}_plasmid_concordance.tsv` | *Optional.* Written only when `phage.caller: genomad`. One row per contig joining Platon's call and geNomad's, with a confidence column: both callers agree → high, one only → medium, a real clash → low. Nothing is dropped; a disagreement is flagged and kept. |
+
+Platon scores only contigs of 1,000 to 499,999 bp. When a genome has none, as in a
+complete genome without small plasmids, Platon stops early and the folder holds only
+`contigs_final.log` and `verified_plasmids.txt`, which reads
+`Platon found no plasmid in sample …`. That is a result, not a failure
+([Plasmids](../analysis/plasmids.md#what-platon-classifies-and-how-bacflux-reads-it)).
 
 See [Plasmids](../analysis/plasmids.md).
 

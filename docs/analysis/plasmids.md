@@ -56,7 +56,7 @@ Platon database, set as `directories.platon_db`; see
 | | |
 |---|---|
 | **In** | `contigs_final.fasta`, plus a BLAST table computed over those same contigs (which one depends on the mode — see below) |
-| **Out** | `06.plasmids/{sample}/platon/` — `contigs_final.tsv`, `contigs_final.plasmid.fasta`, `contigs_final.chromosome.fasta`, `verified_plasmids.txt` |
+| **Out** | `06.plasmids/{sample}/platon/` — always `verified_plasmids.txt` and Platon's log, `contigs_final.log`; `contigs_final.tsv`, `contigs_final.plasmid.fasta`, `contigs_final.chromosome.fasta` and `contigs_final.json` only when at least one contig is 1,000 to 499,999 bp ([below](#what-platon-classifies-and-how-bacflux-reads-it)) |
 | **Next** | the concordance rule (when geNomad is on), and the mobilome module's replicon table (when it is on) |
 
 Platon's own output files are named after the input, which is always `contigs_final.fasta`,
@@ -98,9 +98,9 @@ centrally rather than per rule.
 ### What Platon classifies, and how BacFlux reads it
 
 Platon classifies only contigs of 1,000 to 499,999 bp (`MIN_CONTIG_LENGTH` and
-`MAX_CONTIG_LENGTH` in its source). Any other contig is skipped: never scored, and absent
-from `contigs_final.tsv`. What reaches the two FASTA files depends on the rest of the
-genome:
+`MAX_CONTIG_LENGTH` in its source). Any other contig is skipped: never scored.
+`contigs_final.tsv` lists only the contigs Platon called plasmid. What reaches the two
+FASTA files depends on the rest of the genome:
 
 | Contigs in Platon's range | `contigs_final.plasmid.fasta` | `contigs_final.chromosome.fasta` |
 |---|---|---|
@@ -139,12 +139,11 @@ geNomad's call or its length decides:
   every mobility tier on it, as when Platon calls a contig chromosomal and geNomad a
   plasmid.
 
-!!! warning "An empty Platon directory is a normal result, not a failure"
+!!! warning "Platon writing only its log is a normal result, not a failure"
 
     On a complete Nanopore or hybrid assembly without small plasmids, every replicon is
-    500 kb or more, so Platon writes nothing, and the lengths decide as above. A real Platon
-    crash looks
-    different: the rule traps the exit status and writes one line,
+    500 kb or more, so Platon writes nothing but its log, and the lengths decide as above.
+    A real Platon crash looks different: the rule traps the exit status and writes one line,
     `{sample}: Platon exited with status N; see the log.`, into `verified_plasmids.txt`
     instead of killing the sample. That line is the only reliable signal that Platon failed,
     and both downstream readers key on it.
