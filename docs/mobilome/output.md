@@ -201,7 +201,7 @@ organism can raise the threshold and re-run.
 | `{sample}_ice_candidates.tsv`, `_ice_discarded.tsv` | ICE/IME candidates with anchors, boundaries, class and confidence — and the discard trail. The first row of the discard file records this assembly's own contig count and N50, with a sentence saying which contiguity band it falls in |
 | `{sample}_amrfinderplus.tsv`, `_amrfinderplus_mutations.tsv` | the raw AMR calls, and the point mutations separately |
 | `{sample}_amrfinder_organism.txt`, `_amrfinder_organism_audit.tsv` | which `--organism` the GTDB-Tk call mapped to, or none, and why |
-| `{sample}_replicon_calls.tsv` | chromosome or plasmid per contig, with the evidence |
+| `{sample}_replicon_calls.tsv` | one row per contig of the delivered genome: `contig`; `replicon` (`chromosome`, `plasmid` or `unknown`); `replicon_id` (the contig again); `plasmid_mobility` (`conjugative`, `mobilisable` or `non_mobilisable` from Platon's gene counts, `unknown` for a plasmid only geNomad called, `NA` for any other contig); `mobility_evidence` (Platon's gene counts for a plasmid Platon typed; for any other contig, the reason for its call); `replicon_call_source` (`platon`, `genomad`, `both` or `conflict`, see [Plasmids](../analysis/plasmids.md#what-platon-classifies-and-how-bacflux-reads-it)) |
 | `{sample}_contig_lengths.tsv` | the yardstick behind every contig-edge flag |
 | `isescan/`, `conjscan/` (and `icescan/`) | the tools' own output trees, kept as raw evidence |
 

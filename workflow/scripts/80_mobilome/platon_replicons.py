@@ -233,7 +233,12 @@ def classify_plasmid_mobility(record):
         return "conjugative", evidence
     if n_mobilization > 0 or n_orit > 0:
         return "mobilisable", evidence
-    return "non-mobilisable", evidence
+    # Spelled with an underscore, as colocalise.py spells it in the AMR mobility
+    # table and in its tier label on_plasmid_typed_non_mobilisable, so the
+    # replicon table, the mobility table and the workbooks all carry the same
+    # word. colocalise.py also accepts "non-mobilisable", so a replicon table
+    # spelled with a hyphen still reads the same.
+    return "non_mobilisable", evidence
 
 
 # ── Platon's size filter, and the megaplasmid ceiling ────────────────────────

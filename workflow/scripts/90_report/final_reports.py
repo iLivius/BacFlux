@@ -1246,7 +1246,7 @@ CONTEXT_COLUMNS = [
                             "2 Mb or more, plasmid by geNomad), or "
                             "platon for every other call, including a contig Platon skipped whose "
                             "call comes from its length (see plasmid_evidence)"),
-    ("plasmid_mobility", "for a plasmid, conjugative, mobilisable or non-mobilisable from "
+    ("plasmid_mobility", "for a plasmid, conjugative, mobilisable or non_mobilisable from "
                          "Platon's counts of conjugation and mobilisation genes; unknown when "
                          "Platon did not classify the contig; NA for a chromosome"),
     ("plasmid_evidence", "the replicon call's own explanation"),
@@ -1781,7 +1781,7 @@ GENE_CONTEXT_COLUMNS = [
                 "given for the AMR workbook's plasmid column"),
     ("plasmid_call_source", "genomad, both, conflict, or platon for every other call (see the "
                             "AMR workbook's plasmid_call_source)"),
-    ("plasmid_mobility", "conjugative, mobilisable or non-mobilisable for a plasmid"),
+    ("plasmid_mobility", "conjugative, mobilisable or non_mobilisable for a plasmid"),
     ("plasmid_evidence", "the replicon call's own explanation"),
     ("phage", "is the gene inside a phage or prophage region? yes / no / uncertain, by the "
               "rule given for the AMR workbook's phage column"),

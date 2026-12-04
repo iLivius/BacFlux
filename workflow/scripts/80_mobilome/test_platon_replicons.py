@@ -333,3 +333,27 @@ def test_a_genomad_plasmid_call_on_a_chromid_sized_contig_is_a_conflict(tmp_path
     assert rows["megaplasmid"]["replicon"] == "plasmid"
     assert rows["megaplasmid"]["replicon_call_source"] == "genomad"
     assert rows["chr1"]["mobility_evidence"].startswith("inferred chromosomal")
+
+
+# ── How transferable a plasmid is: the plasmid_mobility values ───────────────
+# classify_plasmid_mobility() turns Platon's gene counts into conjugative,
+# mobilisable or non_mobilisable. The value travels on to colocalise.py (the
+# AMR mobility table) and to final_reports.py (the AMR_loci sheet of the AMR
+# workbook), so it must be spelled the way those two write it.
+
+def test_a_plasmid_without_mobility_genes_is_non_mobilisable(tmp_path):
+    """A plasmid with no conjugation genes, no relaxase and no origin of transfer
+    is not predicted to move. Its plasmid_mobility is spelled with an underscore,
+    non_mobilisable, as in colocalise.py's AMR mobility table and its tier label
+    on_plasmid_typed_non_mobilisable, so one workbook never holds two spellings
+    of the same answer. The evidence column says why the call was made."""
+    platon_dir = write_platon_dir(
+        tmp_path, plasmids=["p1"], chromosomes=["chr1"],
+        table_rows=[{"ID": "p1"}])       # every Platon count left at its default, 0
+
+    rows = rows_by_contig(pr.build_rows(
+        platon_dir, "contigs_final", ["p1", "chr1"]))
+
+    assert rows["p1"]["replicon"] == "plasmid"
+    assert rows["p1"]["plasmid_mobility"] == "non_mobilisable"
+    assert rows["p1"]["mobility_evidence"] == "no mobility genes detected by Platon"

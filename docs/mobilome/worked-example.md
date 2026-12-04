@@ -131,7 +131,7 @@ transposon in it.
 blaOXA-1, blaTEM-1, blaCTX-M-15, aac(3)-IIe, sul2 …
     tier=5  mobilisable_needs_helper  conf=high
 
-# pCuAs — Platon: non-mobilisable (inc=2, no mobilisation genes)
+# pCuAs — Platon: non_mobilisable (inc=2, no mobilisation genes)
 tet(A), mph(A), the pco/sil/ars metal-resistance clusters
     tier=5  on_plasmid_typed_non_mobilisable  conf=high
 ```

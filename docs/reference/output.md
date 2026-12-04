@@ -378,7 +378,7 @@ Per sample, `08.mobilome/{sample}/` holds:
 | `{sample}_ice_candidates.tsv`, `{sample}_ice_discarded.tsv` | ICE/IME candidates with their anchors, boundaries and class; and the discard trail. |
 | `{sample}_amrfinderplus.tsv`, `_amrfinderplus_mutations.tsv` | The AMR calls with coordinates and a method column; point mutations separately. |
 | `{sample}_amrfinder_organism.txt`, `_amrfinder_organism_audit.tsv` | Which AMRFinderPlus `--organism` the GTDB-Tk placement mapped to, or none, and why. |
-| `{sample}_replicon_calls.tsv` | Chromosome or plasmid, per contig, with the evidence for the call. |
+| `{sample}_replicon_calls.tsv` | Chromosome or plasmid, per contig, with the evidence for the call: columns `contig`, `replicon`, `replicon_id`, `plasmid_mobility`, `mobility_evidence`, `replicon_call_source`, explained on [Reading the output](../mobilome/output.md#everything-else-stage-08-writes). |
 | `{sample}_contig_lengths.tsv` | The yardstick every contig-edge flag is measured against. |
 | `isescan/`, `conjscan/` | The tools' own output trees, kept as raw evidence. `icescan/` joins them when that optional second model set is switched on. |
 | `{sample}_named_elements.tsv`, `{sample}_named_elements_discarded.tsv`, `{sample}_tncentral_blast.tsv` | *Optional.* Curated transposons and integrons — the layer that makes tier 4 reachable. |

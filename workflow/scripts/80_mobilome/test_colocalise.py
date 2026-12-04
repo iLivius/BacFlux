@@ -1380,6 +1380,11 @@ def test_a_non_mobilisable_plasmid_is_not_labelled_mobilisable(tmp_path):
     The gene IS acquired (that is the regulatory question), so the tier stays 5,
     but calling a plasmid we just typed non-mobilisable "mobilisable_needs_helper"
     contradicts our own evidence in the column most people read.
+
+    The replicon row spells the value with a hyphen, "non-mobilisable", on
+    purpose. platon_replicons.py writes "non_mobilisable", but colocalise.py
+    also reads replicon tables written with a hyphen (PLASMID_MOBILITY_SYNONYMS),
+    and this test covers those tables.
     """
     report, audit = run_colocalise(
         tmp_path,

@@ -139,6 +139,11 @@ geNomad's call or its length decides:
   every mobility tier on it, as when Platon calls a contig chromosomal and geNomad a
   plasmid.
 
+A contig in Platon's range keeps Platon's call: `plasmid` with source `both` when
+geNomad also calls it a plasmid, `platon` otherwise; `chromosome` with source
+`conflict` when geNomad calls it a plasmid, `platon` otherwise. Without geNomad every
+row says `platon`.
+
 !!! warning "Platon writing only its log is a normal result, not a failure"
 
     On a complete Nanopore or hybrid assembly without small plasmids, every replicon is
@@ -224,7 +229,7 @@ itself, from its own `# Conjugation`, `# Mobilization` and `# OriT` counts.
 |---|---|---|
 | conjugation genes present | `conjugative` | tier 6 — predicted self-transmissible |
 | no conjugation, but a relaxase or an *oriT* | `mobilisable` | tier 5 — needs a helper |
-| neither | `non-mobilisable` | — |
+| neither | `non_mobilisable` | tier 5, labelled `on_plasmid_typed_non_mobilisable`: on a plasmid, so acquired, but not predicted to transfer |
 
 Conjugation is tested first because a relaxase is part of a conjugative system, not an
 alternative to one. A contig Platon skipped gets its replicon from geNomad's call and its
