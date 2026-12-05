@@ -42,15 +42,17 @@ repository root every time:
   conda environments, the working-directory lock, the metadata that decides
   what a re-run rebuilds, and Snakemake's own log of every start except a dry
   run, `.snakemake/log/<date>T<time>.snakemake.log`. A start that finds nothing
-  to do writes one too, and a start stopped while BacFlux reads its settings
-  writes an empty one. Snakemake writes the log as the run goes, so `tail -f` on
-  the newest file follows a run from another terminal. It names the file on the
-  run's last lines (`Complete log(s): …`), and for a start that ran jobs the
-  `snakemake_log` column of
+  to do writes one too, and so does a start stopped while BacFlux reads its
+  settings: usually an empty file, but when Snakemake reports the stop itself,
+  naming the file and line where it happened, that report is in it. Snakemake
+  writes the log as the run goes, so `tail -f` on the newest file follows a run
+  from another terminal. A start that ran jobs names the file on its last lines
+  (`Complete log(s): …`), and the `snakemake_log` column of
   [`logs/run_outcome.tsv`](output.md#logsrun_outcometsv) records it too. The
   log holds Snakemake's messages (each job's start and finish, every
-  `Error in rule` block) but none of BacFlux's own `[BacFlux]` lines: those
-  printed at start-up appear on the console only, a job's are in its own log
+  `Error in rule` block) but not BacFlux's own `[BacFlux]` lines: those
+  printed at start-up appear on the console (in the log as well only when
+  Snakemake reports the stop itself, as above), a job's are in its own log
   under `logs/` (some steps copy them to the console as well), and what the
   end-of-run line says is kept in `logs/run_outcome.tsv`. Launch from somewhere
   else and Snakemake builds a second copy of every environment from scratch.
