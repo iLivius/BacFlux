@@ -162,8 +162,8 @@ Sample isolate1 will be processed.
 
 Each of those lines is a decision you can still change: the mode, the virus caller,
 the folder for the tools' temporary files, the decontamination policy, and every
-database that is being downloaded rather than read from a copy you hold. When the mobilome module is on it announces itself here
-too.
+database that is being downloaded rather than read from a copy you hold. When the
+mobilome module is on it announces itself here too.
 
 Compare the discovered sample list with the intended input. A mismatch can indicate a
 naming-pattern problem, a missing input file or an incorrect directory. Below the
