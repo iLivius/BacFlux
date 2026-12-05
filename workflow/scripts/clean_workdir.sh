@@ -351,8 +351,10 @@ case "$WORKFLOW" in
       # 1 h 50 min per genome), then the EcoFoldDB search and the trait calls.
       "04.annotation/traits/*/structure"
 
-      # eggNOG-mapper's temp working directory (emptied by the tool itself,
-      # left behind as an empty shell).
+      # eggNOG-mapper's working folder, {sample}_tmp. Rule functional_annotation
+      # declares it temp(), so Snakemake deletes it once the job has finished;
+      # this pattern catches one that a run left behind, for example a run
+      # killed mid-job or one started with --notemp (which keeps temp() outputs).
       "04.annotation/eggnog/*_tmp"
 
       # Phage-calling stage (07.phages): the shared databases, whichever caller

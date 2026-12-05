@@ -592,10 +592,11 @@ def read_abricate_databases(path):
               abricate_databases (shared/50_amr.smk): `abricate --list` (DATABASE,
               SEQUENCES, DBTYPE, DATE) with ABRicate's version as a last column.
     Gives back: one row per database, keyed by the name ABRicate uses (card,
-              ncbi, resfinder, vfdb, ...). DATE is the date ABRicate gives for its
-              copy of the database, the closest thing to a database version it
-              records. A result is reported with the database it came from and
-              that database's version or date, so the workbook shows both.
+              ncbi, resfinder, vfdb, ...). DATE is the day ABRicate's copy of the
+              database was indexed for BLAST, the same for every database of one
+              ABRicate package, not a release date of the database itself. A
+              result is reported with the database it came from, followed by that
+              copy's date and sequence count (database_note below).
     """
     _header, rows = read_tsv(path, ("DATABASE", "SEQUENCES", "DATE", "ABRICATE_VERSION"))
     return {row["DATABASE"].strip().lower(): row for row in rows}

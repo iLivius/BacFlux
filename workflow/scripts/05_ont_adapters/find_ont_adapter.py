@@ -619,10 +619,12 @@ def scan(args):
     given = None
     if args.setting.strip().lower() != "detect":
         given = clean_sequence(args.setting)
-        # Only a run by hand gets here: 00_common.smk checks parameters.<mode>.ont_adapter
-        # at start-up with this same clean_sequence() and stops the run on a bad sequence.
-        # Without this stop, a mistyped sequence would leave given as None, and the scan
-        # would silently run as detect.
+        # Only a run by hand can stop here. The workflow reaches these lines whenever a
+        # sequence is set, but 00_common.smk has already checked
+        # parameters.<mode>.ont_adapter at start-up with this same clean_sequence() and
+        # stopped the run on a bad sequence. Without this stop, a mistyped sequence
+        # given by hand would leave given as None, and the scan would silently run as
+        # detect.
         if given is None:
             sys.exit(f"[BacFlux] find_ont_adapter {args.sample}: the given sequence is not A, C, G, T only: {args.setting!r}")
 

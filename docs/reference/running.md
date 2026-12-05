@@ -876,8 +876,8 @@ results, reports and audit trails. It deletes:
 | Deleted | Where | What stays |
 |---|---|---|
 | the read files kept in the output folder: `hybrid`'s decontaminated Illumina pairs, the filtered Oxford Nanopore reads | `01.reads/{sample}/` | the read reports and adapter tables |
-| the assemblers' working folders, the Medaka consensus included | `02.assembly/{sample}/spades/`, `flye/`, `medaka/` | `contigs_final.fasta`, `contigs_filt.fasta` |
-| dnaapler's working files: the reoriented FASTAs and their index files, the MMseqs2 table, dnaapler's logs | `02.assembly/{sample}/fix_start/` | `{sample}_all_reorientation_summary.tsv` |
+| the assemblers' working folders, the Medaka consensus included | `02.assembly/{sample}/spades/`, `flye/`, `medaka/` | `contigs_final.fasta`, and `contigs_filt.fasta` outside `nanopore` |
+| dnaapler's working files: the reoriented FASTAs and their index files, the MMseqs2 table, dnaapler's logs | `02.assembly/{sample}/fix_start/` (`nanopore`, `hybrid`) | `{sample}_all_reorientation_summary.tsv` |
 | the four Snippy folders | `02.assembly/{sample}/snps/*_snps_dir` (`hybrid`) | `SNPs_summary.txt` |
 | Medaka's index files of the draft it polished | `02.assembly/{sample}/contaminants/` (`nanopore`) | the FASTA files |
 | CheckM's working folders and `lineage.ms` | `02.assembly/{sample}/eval/checkm/` | `{sample}_checkm_stats.tsv` |
