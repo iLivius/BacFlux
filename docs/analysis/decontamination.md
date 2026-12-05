@@ -459,6 +459,7 @@ These warnings do not alter the decisions.
 |---|---|---|
 | `WARNING: <N> genera each hold at least 5% of this assembly` | At least two genera, not counting unclassified contigs (`no-hit`), each account for at least 5% of assembly length | Possible mixed culture or assignment of one genome across several genera |
 | `WARNING: decontamination is discarding <N>% of the assembly` | More than 20% of assembly length is removed | Possible excessive filtering; compare removed contigs and assembly QC |
+| `WARNING: contigs BLAST could not place hold more of this assembly than <genus>` | `auto` policy only: unclassified contigs (`no-hit`) together outweigh the genus `auto` keeps, measured as `auto_vote` measures (sequence length or contig count) | An organism with few close relatives in `nt`, most of whose genome BLAST could not place; if so, use `off`, or `exclude` with `discard_no_hit: false` |
 | `WARNING: <N> contigs from BlobTools table were not found in FASTA.` | Contig identifiers in the BlobTools table are absent from the FASTA | Input-table mismatch or rewritten contig headers |
 
 The hybrid final-assembly screen logs to `logs/screen_final_contigs_{sample}.log`,
@@ -470,7 +471,7 @@ an isolate. For example, the composition above can produce both composition and
 removal warnings: a GenusA-only selection would remove 54% of the sequence before
 considering aliases or unclassified-contig handling.
 
-CheckM completeness and contamination estimates help to interpret the first two
+CheckM completeness and contamination estimates help to interpret the first three
 warnings. A kept assembly that is incomplete but not contaminated suggests
 that genuine genome sequence was removed; one that is complete but heavily
 contaminated suggests that a second genome was kept. Read the estimates together

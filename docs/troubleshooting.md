@@ -483,6 +483,15 @@ wins the vote, the other is kept with it
 ([the genus aliases](analysis/decontamination.md#the-genus-aliases)). It covers only
 the splits it knows about.
 
+A second cause: most of the genome has no close relative in `nt`, so BLAST places
+few contigs. Contigs it could not place (`no-hit`) never win the `auto` vote,
+whatever `discard_no_hit` says, so `auto` keeps the genus of the small placed part
+and removes the unplaced rest (reason `discarded_no_hit`, or `not_auto_genus:<genus>`
+with `discard_no_hit: false`). The log then also carries
+`WARNING: contigs BLAST could not place hold more of this assembly than <genus>`,
+with the share of each
+([the warnings](analysis/decontamination.md#the-two-warnings)).
+
 **Fix.** Read `02.assembly/{sample}/contaminants/contig_taxonomy_decisions.tsv` —
 every contig carries the reason it went — and `{sample}_composition.txt` beside it,
 which prints each genus's share of the DNA (`bp`) next to its share of the contig
@@ -491,6 +500,12 @@ columns rank the genera differently, `bp` and `contigs` keep different genera. I
 you had set `auto_vote: contigs`, try the default `bp` first. Otherwise set
 `decontamination.mode: include` naming both genera, or `mode: off`, and re-run;
 Snakemake redoes only the affected steps.
+
+When the log carries the warning about unplaced contigs and they are this isolate's
+genome, keep them: set `mode: off` for that sample, or `mode: exclude` with
+`discard_no_hit: false`. Both can be given for one sample alone, in a
+`sample_overrides` row
+([settings for one sample](analysis/decontamination.md#which-keys-apply-to-every-sample-and-which-to-one)).
 
 The same folder holds `{sample}_kept_genus.txt`, the genus Bakta is given as the
 organism name: the kept genus that wins the same vote, counted over the kept contigs
