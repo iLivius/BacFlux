@@ -456,17 +456,36 @@ release it was started with, or use a new output directory for the updated workf
 
 When BacFlux is updated in place (`git pull`) and launched from the same directory,
 as recommended above, a release that changes only a helper script re-makes nothing
-by itself. When such a change alters what a script writes, the release notes say so
+by itself. When such a change alters what a script writes, the release notes on the
+repository's [Releases page](https://github.com/iLivius/BacFlux/releases) say so
 under *Before you upgrade* and name the steps to redo, for example
 `--forcerun amr_workbook multiqc`, adding `traits_workbook` when `traits.run` is
 true (Snakemake stops on a rule name the run does not define); Snakemake then also
-redoes every step that depends on them. A copy of BacFlux in another folder is a
-different case, because the script paths are absolute, built from the folder
-BacFlux sits in. Launched from the old launch directory, with `--snakefile` naming
-the new copy, it gives the 23 rules that take their script as a parameter a new
-value for it, so Snakemake redoes them and every step after them, which is most of
-the run. Launched from its own root, the copy finds no records of the earlier runs,
-so Snakemake compares only file timestamps for the results already there.
+redoes every step that depends on them.
+
+A copy of BacFlux in another folder is a different case, because the script paths
+are absolute, built from the folder BacFlux sits in. What Snakemake redoes in an
+output directory made before depends on how the copy was made and where it is
+launched from:
+
+- **Launched from the old launch directory**, with `--snakefile` naming the new
+  copy, it gives every rule that takes its script as a parameter a new value for
+  it (23 rules across the four modes and the optional layers; a run defines only
+  those its mode and settings use), so Snakemake redoes them and every step after
+  them, which is most of the run.
+- **A fresh clone launched from its own root** has no records of the earlier runs,
+  so Snakemake judges the results already there by file dates alone. The clone
+  gives each of its files a new date, and the two trait tables are inputs of the
+  trait calls, so with `traits.run: true` the calls are made again, with the trait
+  summary, the traits workbook and the MultiQC report
+  ([Trait profile](../analysis/traits.md#the-two-tables)).
+- **A copy that takes the old folder's `.snakemake/` with it** (`cp -r`,
+  `rsync -a`), launched from its own root, keeps those records, and they include
+  where each step's conda environment was. Snakemake then builds every environment
+  again and redoes every step that runs in one, which is nearly the whole run. With
+  a shared `--conda-prefix` the environments stay where they were, and Snakemake
+  redoes the rules that take their script as a parameter and every step after
+  them, as in the first case.
 
 !!! warning "`--ignore-incomplete` and `--keep-incomplete` are not resume flags"
 
@@ -526,7 +545,7 @@ finished.
 | Kept where | Contents | Cost of deleting it |
 |---|---|---|
 | `.snakemake/conda/` in the launch directory, or the `--conda-prefix` folder | the per-rule environments, and the Medaka model weights stored inside the medaka one | rebuilt from scratch, needs network |
-| `.snakemake/` metadata | what is up to date, the lock, and Snakemake's log of each run (`.snakemake/log/`) | the next run recomputes more than it needs to, and the run logs are gone |
+| `.snakemake/` metadata | the records of what each result was made with, the lock, the marks of jobs cut off mid-run, and Snakemake's log of each run (`.snakemake/log/`) | the next run judges by file dates alone: it no longer sees a changed command, setting or environment, and may take the part-written output of a job cut off mid-run as finished; the run logs are gone |
 | under `output_dir` | the databases the workflow fetches and keeps — the PhiX genome and its Bowtie2 index, CARD, antiSMASH, dbCAN, CheckV, UniVec's Illumina adapters, the phage caller's own database, and the optional Baktfold, EcoFoldDB and mobilome databases | re-downloaded or rebuilt; for PhiX and CARD, see below |
 | `output_dir/logs/` | one log per rule and sample (`LOGS` in `00_common.smk`), the benchmark files of the tool steps (`benchmarks/`) and the outcome of each run (`run_outcome.tsv`) | nothing recomputes; you lose the record |
 | `output_dir/tmp/` | the default folder for the tools' temporary files, kept only after a run that failed or was stopped, with what its jobs left there; a run that succeeds deletes it ([Temporary files](#temporary-files)) | nothing; no step reads it again |
@@ -948,6 +967,16 @@ about what that release changed, and they stay true.
 The oldest Snakemake BacFlux accepts is a separate number: `min_version()` near
 the top of `workflow/Snakefile` stops an older Snakemake at once. When it moves,
 move the README badge and the installation page with it.
+
+The release notes go on the repository's Releases page. When the release makes
+existing output directories redo work, or changes what a helper script writes, the
+notes open with a section headed *Before you upgrade*. It names the steps an existing
+output directory redoes by itself, because their command, parameters, inputs,
+outputs or environment changed, and the steps to force after a helper-script change,
+as one `--forcerun` line ([Resuming an interrupted run](#resuming-an-interrupted-run)).
+`git diff --stat <previous tag> HEAD -- workflow/scripts/` lists the scripts that
+changed. A rule that exists only with a setting is named together with that setting,
+because Snakemake stops on a rule name the run does not define.
 
 After Zenodo archives the release, add the version DOI it mints to the
 `identifiers` block in `CITATION.cff`, replacing the previous version entry.

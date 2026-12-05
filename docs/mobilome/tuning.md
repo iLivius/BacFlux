@@ -145,6 +145,14 @@ edit, `pytest workflow/scripts` is the check that you did not break something el
 the way; the tests encode today's thresholds in places,
 so expect to update a test alongside a deliberate change.
 
+In an output folder that already holds results, a Layer C edit re-runs nothing by
+itself: Snakemake compares a rule's command and parameters, not the content of the
+script the rule runs ([Resuming an interrupted run](../reference/running.md#resuming-an-interrupted-run)).
+Force the rule that runs the edited script, for example `--forcerun conjscan_ice`
+after an edit to `conjscan_to_ice.py`, and Snakemake redoes it and every step after
+it. A Layer B edit changes the rule's command, so that rule and every step after it
+run again without being forced.
+
 !!! warning "Layer B values are not sanity-checked"
 
     The scripts check only that the value is a whole number. `--min-ime-element-bp
