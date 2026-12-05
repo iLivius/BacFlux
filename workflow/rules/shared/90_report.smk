@@ -322,7 +322,7 @@ rule multiqc:
         # Send everything this job writes from here on into its log, the two helper
         # scripts' messages and errors included: exec with only a redirection applies
         # it to the rest of the shell. If a helper script fails, its error is then in
-        # the log that the end-of-run line names, not only on the console.
+        # the log that the end-of-run line names, instead of on the console.
         exec > "{log}" 2>&1
 
         # 1. Write the MultiQC config. printf lays down the two display options,
