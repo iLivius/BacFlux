@@ -328,8 +328,8 @@ fetched once per output folder. See
 | `{sample}/platon/contigs_final.tsv` | One row per contig Platon called plasmid, with its length, replicon-distribution score and marker counts; only a header when it called none. Platon names every file after the input basename, hence `contigs_final.*`. |
 | `{sample}/platon/contigs_final.plasmid.fasta` | The contigs Platon called plasmid. |
 | `{sample}/platon/contigs_final.chromosome.fasta` | Every other contig, including those Platon skipped for their length: a chromosome call only for a contig of 1,000 to 499,999 bp. |
-| `{sample}/platon/contigs_final.json`, `contigs_final.log` | Platon's full results, and its log. |
-| `{sample}/{sample}_plasmid_concordance.tsv` | *Optional.* Written only when `phage.caller: genomad`. One row per contig joining Platon's call and geNomad's, with a confidence column: both callers agree → high, one only → medium, a real clash → low. Nothing is dropped; a disagreement is flagged and kept. |
+| `{sample}/platon/contigs_final.json`, `contigs_final.log` | Platon's detailed results (marker hits and scores) for the contigs it called plasmid, `{}` when it called none, and its log. |
+| `{sample}/{sample}_plasmid_concordance.tsv` | *Optional.* Written only when `phage.caller: genomad`. One row per plasmid candidate (a contig either caller called plasmid), joining Platon's call and geNomad's, with a confidence column: both callers agree → high, one only → medium, a real clash → low. Nothing is dropped; a disagreement is flagged and kept. |
 
 Platon scores only contigs of 1,000 to 499,999 bp. When a genome has none, as in a
 complete genome without small plasmids, Platon stops early and the folder holds only

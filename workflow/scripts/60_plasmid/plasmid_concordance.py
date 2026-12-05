@@ -104,11 +104,13 @@ VERIFIED_SUFFIX_NO_HIT = " was not verified by BLAST search."
 # non-zero — "{sample}: Platon exited with status {rc}; see the log." That line
 # is the ONLY reliable signal that Platon crashed.
 #
-# What is deliberately NOT treated as a failure: an empty Platon directory. A
-# completed, exit-0 Platon run legitimately writes almost nothing when every
-# contig is longer than its 500 kb size filter — which is the NORMAL case for a
-# closed genome. Reading "no output files" as "Platon failed" would therefore
-# mislabel exactly the assemblies we most want to be right about.
+# What is deliberately NOT treated as a failure: a Platon directory without
+# result files. A completed, exit-0 Platon run writes only its log when no contig
+# is 1,000 to 499,999 bp long, the only lengths it classifies — which is the
+# NORMAL case for a closed genome without small plasmids (rule plasmid_search
+# still writes verified_plasmids.txt). Reading "no result files" as "Platon
+# failed" would therefore mislabel exactly the assemblies we most want to be
+# right about.
 PLATON_CRASH_MARKER = "Platon exited with status"
 
 
@@ -253,7 +255,7 @@ def platon_run_failed(verified_plasmids_path):
     Input:  verified_plasmids.txt, written by rule plasmid_search and already an
             input to this script.
     Does:   look for the one line that rule writes when Platon exits non-zero.
-    Output: True only for a real crash. An empty or near-empty Platon directory
+    Output: True only for a real crash. A Platon directory without result files
             is NOT a crash — see the reason recorded on PLATON_CRASH_MARKER.
     """
     if not verified_plasmids_path or not os.path.exists(verified_plasmids_path):

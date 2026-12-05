@@ -181,7 +181,8 @@ def test_plasmid_answer_for_every_replicon_call(replicon_word, source, crashed, 
 
 
 def test_a_closed_genome_without_platon_files_is_still_assessed(tmp_path):
-    """Platon writes nothing when every contig is 500 kb or longer. The contig
+    """Platon writes only its log when every contig is 500 kb or longer, outside
+    the lengths it classifies, so the folder holds no result file. The contig
     lengths decide: 2 Mb or more is a chromosome (no), between is uncertain."""
     platon_dir = tmp_path / "platon"
     platon_dir.mkdir()

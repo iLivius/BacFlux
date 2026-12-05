@@ -164,12 +164,13 @@ calibrated probabilities, and the two methods can still share sources of error. 
 is licensed by Berkeley Lab for academic / non-commercial use; the terms of every tool
 are listed under [Licensing](../about/licensing.md).
 
-The rule joins four files into one table: Platon's per-contig table, Platon's chromosome
-FASTA, `verified_plasmids.txt`, and geNomad's plasmid summary from stage 07, with the
-contig lengths of `contigs_final.fasta`, so that a contig Platon skipped counts as
-`not_called` ([above](#what-platon-classifies-and-how-bacflux-reads-it)). One
-row per plasmid **candidate** — the union of the two tools' plasmid calls. Contigs both
-tools agree are chromosome are left out.
+The rule joins four files into one table: Platon's table of plasmid calls
+(`contigs_final.tsv`), Platon's chromosome FASTA, `verified_plasmids.txt`, and
+geNomad's plasmid summary from stage 07, with the contig lengths of
+`contigs_final.fasta`, so that a contig Platon skipped counts as `not_called`
+([above](#what-platon-classifies-and-how-bacflux-reads-it)). One row per plasmid
+**candidate** — the union of the two tools' plasmid calls. Contigs both tools agree
+are chromosome are left out.
 
 | Column | Holds |
 |---|---|
