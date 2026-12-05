@@ -262,7 +262,10 @@ Set any of these and the corresponding download is skipped entirely.
 
 For these optional local paths, BacFlux checks during planning, in a run that reads
 the path, that the directory exists and contains database-specific files. The five
-required paths have more limited checks, as described under Practical notes.
+required paths get the same check in every run, and more: BacFlux reads the Bakta
+database version and the GTDB release, and `blast_db` must hold the BLAST database
+that `parameters.nt_version` names. The details are under
+[Practical notes](#practical-notes).
 
 **Switching to another release in an existing output folder.** A database the workflow
 downloaded, or linked from your copy, is kept in the output folder. Under

@@ -42,10 +42,12 @@
 #     so on a computer that does not hold them, empty stub files pass (commands
 #     below).
 #     The OPTIONAL local-database keys (directories.checkv_db, vs2_db,
-#     antismash_db, dbcan_db, card_db, genomad_db) are checked the same way when
-#     they are set, in a run that reads them (card_db only in illumina and
-#     hybrid, vs2_db only with phage.caller virsorter2, genomad_db only with
-#     genomad), so leave them out unless they point at a real copy.
+#     antismash_db, dbcan_db, card_db, genomad_db, baktfold_db, ecofolddb_db)
+#     get the same folder-and-file check when they are set, in a run that
+#     reads them (card_db only in illumina and hybrid, vs2_db only with
+#     phage.caller virsorter2, genomad_db only with genomad, baktfold_db only
+#     with baktfold.run or traits.run true, ecofolddb_db only with traits.run
+#     true), so leave them out unless they point at a real copy.
 #   * The links each mode requires ARE validated: dbcan_link in every mode,
 #     phix_link wherever there are short reads, and card_link there too unless
 #     directories.card_db names a copy of CARD. That is why the nanopore and
