@@ -246,7 +246,8 @@ dry-run configs; its header shows how to make stub copies of the five required o
 for a dry run on a computer that does not hold them.
 
 What the run prints back while parsing is worth reading: the active mode, the
-phage caller, the decontamination policy, one line per discovered sample, and —
+phage caller, the folder for the tools' temporary files and why it was chosen, the
+decontamination policy, one line per discovered sample, and —
 where they apply — the eggNOG memory flag to add and the banners of the mobilome
 module, Baktfold and the trait profile.
 
@@ -343,7 +344,7 @@ directories:
 | Key | What it does | Notes |
 |---|---|---|
 | `output_dir` | Root for every result and log, plus every database the workflow downloads for itself | Created if absent. May be relative: it is resolved to an absolute path automatically, any link in it followed. Must be set: left empty, it stops the run instead of putting the results in the folder Snakemake was started from. With `tmp_dir` empty and no `TMPDIR` of your own, `<output_dir>/tmp` holds the tools' temporary files and is deleted, with everything in it, after a run that succeeds: keep nothing of your own there. |
-| `tmp_dir` | *Optional.* The folder for the tools' temporary files | Used unless Snakemake's `--default-resources` names a `tmpdir`. Left empty, the steps get `TMPDIR` when your shell sets it to a folder other than `/tmp`, and `<output_dir>/tmp` otherwise. Its full path may have at most 75 characters, a letter with an accent counting two or more, or the run stops at start-up: CheckM, GTDB-Tk and Flye make a socket file in it, and Linux limits a socket path to 107 bytes. May be relative: it is made absolute against the folder you launch from, any link in it kept. Snakemake creates the folder if it is missing. BacFlux never deletes a folder named here, or in `TMPDIR`; the default `<output_dir>/tmp` is deleted at the end of a run that succeeded. See [Temporary files](running.md#temporary-files). |
+| `tmp_dir` | *Optional.* The folder for the tools' temporary files | Used unless Snakemake's `--default-resources` names a `tmpdir`. Left empty, the steps get `TMPDIR` when your shell sets it to a folder other than `/tmp`, and `<output_dir>/tmp` otherwise. Its full path may have at most 75 bytes, a plain letter, digit or `/` counting one and a letter with an accent two or more, or the run stops at start-up: CheckM, GTDB-Tk and Flye make a socket file in it, and Linux limits a socket path to 107 bytes. May be relative: it is made absolute against the folder you launch from, any link in it kept. Snakemake creates the folder if it is missing. BacFlux never deletes a folder named here, or in `TMPDIR`; the default `<output_dir>/tmp` is deleted at the end of a run that succeeded. See [Temporary files](running.md#temporary-files). |
 
 Reusing one output directory across runs is what stops the self-downloaded
 databases being fetched again. Conda environments do **not** live here: Snakemake

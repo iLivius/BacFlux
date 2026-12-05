@@ -34,8 +34,9 @@ config are used as you wrote them, so a relative one resolves against the direct
 you launched from, not against the config file — use absolute paths. `output_dir`
 and the optional database paths are resolved to absolute paths for you. With
 `directories.tmp_dir` empty and no `TMPDIR` of your own, the tools' temporary files
-go to `<output_dir>/tmp`, so keep `output_dir` at most 71 characters long once links
-are followed, or set `tmp_dir` to a short folder
+go to `<output_dir>/tmp`, so keep `output_dir` at most 71 bytes long once links are
+followed (a plain letter, digit or `/` is one byte, a letter with an accent two or
+more), or set `tmp_dir` to a short folder
 ([Temporary files](../reference/running.md#temporary-files)).
 
 Steps 1 and 2 in more detail, including which few rules run outside a conda
@@ -153,14 +154,15 @@ header to confirm the selected mode, analysis options and samples:
 
 Mode: illumina — Genomic analysis of bacterial Illumina reads.
 Phage caller: virsorter2 (default). Plasmid stage: Platon-only (geNomad off).
+Temporary files go to '/data/results/run1/tmp' (the default: directories.tmp_dir is empty, and TMPDIR is not set or is /tmp).
 Decontamination mode: auto (auto_vote=bp, discard_no_hit=true).
 Using CheckV database from link: 'https://zenodo.org/records/21510554/files/checkv-db-v1.5.tar.gz' (db_id='checkv-db-v1.5').
 Sample isolate1 will be processed.
 ```
 
 Each of those lines is a decision you can still change: the mode, the virus caller,
-the decontamination policy, and every database that is being downloaded rather than
-read from a copy you hold. When the mobilome module is on it announces itself here
+the folder for the tools' temporary files, the decontamination policy, and every
+database that is being downloaded rather than read from a copy you hold. When the mobilome module is on it announces itself here
 too.
 
 Compare the discovered sample list with the intended input. A mismatch can indicate a

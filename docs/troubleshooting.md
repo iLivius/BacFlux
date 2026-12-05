@@ -154,12 +154,12 @@ most 107 bytes. With a folder longer than 75 bytes they would stop with
 `OSError: AF_UNIX path too long`, hours into the run, and CheckM runs in every
 mode, so BacFlux stops before any job starts (the check below `_temporary_folder`
 in `00_common.smk`). The usual cause is a deep output folder: the default,
-`<output_dir>/tmp`, is 4 characters longer than the output folder as it is once
-links are followed, so it fits only when that has at most 71.
+`<output_dir>/tmp`, is 4 bytes longer than the output folder as it is once links
+are followed, so it fits only when that has at most 71.
 
-**Fix.** Give a folder whose full path has at most 75 characters, on a disk with
-room for temporary files; a letter with an accent counts two or more. Either set
-it in your config:
+**Fix.** Give a folder whose full path has at most 75 bytes, on a disk with room
+for temporary files; a plain letter, digit or `/` is one byte, a letter with an
+accent two or more. Either set it in your config:
 
 ```yaml
 directories:

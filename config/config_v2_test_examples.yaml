@@ -20,12 +20,13 @@
 #     path. Nothing is created or written at parse time, so a placeholder is fine
 #     here.
 #   * The folder for the tools' temporary files is checked at parse time, for
-#     the length of its path only: at most 75 characters, a letter with an
-#     accent counting two or more. None of the blocks sets directories.tmp_dir,
-#     so the folder is the TMPDIR your shell exports, when that is not /tmp, and
-#     <output_dir>/tmp otherwise, which allows an output_dir of at most 71
-#     characters. The placeholders below fit, but an exported TMPDIR longer
-#     than 75 characters stops the dry run. Nothing is created here either.
+#     the length of its path only: at most 75 bytes, a plain letter, digit or /
+#     counting one and a letter with an accent two or more. None of the blocks
+#     sets directories.tmp_dir, so the folder is the TMPDIR your shell exports,
+#     when that is not /tmp, and <output_dir>/tmp otherwise, which allows an
+#     output_dir of at most 71 bytes. The placeholders below fit, but an
+#     exported TMPDIR longer than 75 bytes stops the dry run. Nothing is
+#     created here either.
 #   * The five database DIRECTORIES (bakta_db, blast_db, eggnog_db, gtdbtk_db,
 #     platon_db) are checked at parse time: each must exist and hold one file
 #     that only a real copy of that database has (bakta_db: version.json,

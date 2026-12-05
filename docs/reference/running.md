@@ -353,17 +353,16 @@ Temporary files go to '/path/to/results/tmp' (the default: directories.tmp_dir i
 
 Changing the folder re-runs nothing.
 
-**At most 75 characters.** CheckM, GTDB-Tk and Flye make a socket file in the
-folder, a file through which their processes talk to each other, at a path 32
-characters longer than the folder's. Linux accepts a socket path of at most 107
-characters, and on a longer one those tools stop with `AF_UNIX path too long`,
-hours into the run. BacFlux therefore checks the folder at start-up, in a dry run
-too, and stops when its full path is longer than 75 characters, counted as bytes
-the way Linux counts them: a plain letter, digit or `/` is one byte, a letter with
-an accent two or more
+**At most 75 bytes.** CheckM, GTDB-Tk and Flye make a socket file in the folder,
+a file through which their processes talk to each other, at a path 32 bytes longer
+than the folder's. Linux accepts a socket path of at most 107 bytes, and on a
+longer one those tools stop with `AF_UNIX path too long`, hours into the run.
+BacFlux therefore checks the folder at start-up, in a dry run too, and stops when
+its full path is longer than 75 bytes, counted the way Linux counts them: a plain
+letter, digit or `/` is one byte, a letter with an accent two or more
 ([the message](../troubleshooting.md#bacflux-stops-the-folder-for-temporary-files-is-too-long)).
-The default, `<output_dir>/tmp`, adds 4 characters to the output folder as it is
-once links are followed, so that folder may have at most 71. With a deeper output
+The default, `<output_dir>/tmp`, adds 4 bytes to the output folder as it is once
+links are followed, so that folder may have at most 71. With a deeper output
 folder, set `directories.tmp_dir` to a short folder on a disk with room, or leave
 it empty and export a short `TMPDIR` before starting Snakemake:
 
