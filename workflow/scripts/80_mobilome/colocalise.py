@@ -284,7 +284,7 @@ OUTPUT_COLUMNS = [
     "is_inside_amr_cds",         # yes | no  — likely INACTIVATION, not mobilisation
     "is_amr_overlap_bp",
     "plasmid_mobility",          # conjugative | mobilisable | non_mobilisable | unknown | NA
-    "mobility_evidence",         # free text passed through from CONJscan, if given
+    "mobility_evidence",         # copied from the replicon table: Platon gene counts, or the reason for the call
     # The typed conjugation machinery behind a tier 5/6 call. Filled
     # from the ICE/IME table — either the element containing the gene, or, for a
     # plasmid, any conjugative system found elsewhere on the same replicon, since
@@ -1100,7 +1100,9 @@ def parse_replicons(path):
       replicon_id       replicon_id | plasmid_id | mge_id        (defaults to contig)
       plasmid_mobility  plasmid_mobility | mobility | mob_class
       mobility_evidence mobility_evidence | evidence | mob_evidence
-                        -> free text passed straight through, e.g. "MOBF;T4SS_typeF"
+                        -> free text passed straight through: Platon's gene
+                           counts, e.g. "conjugation=2;mobilization=1;oriT=1",
+                           or the reason for the call (platon_replicons.py)
 
     A contig that is absent from this table is `unknown`, NOT chromosome. That
     matters: calling something "chromosomal, intrinsic candidate" when we simply

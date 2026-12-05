@@ -75,7 +75,7 @@ Straight from AMRFinderPlus, which is why these columns exist rather than ABRica
 | Column | Contents |
 |---|---|
 | `plasmid_mobility` | `conjugative` / `mobilisable` / `non_mobilisable`, from Platon's gene counts; `unknown` for a plasmid only geNomad called; `NA` when the gene's contig is not called plasmid |
-| `mobility_evidence` | Platon's own gene counts, passed through verbatim |
+| `mobility_evidence` | copied from the replicon table: Platon's gene counts for a plasmid Platon typed (e.g. `conjugation=2;mobilization=1;oriT=1`); for any other contig, the reason for its call; `NA` when the gene's contig is not in that table, or there is no table |
 | `relaxase_type` | e.g. `MOBH`, `MOBF` — CONJscan's typing |
 | `mpf_type` | the mating-pair apparatus type, e.g. `F`, `T` |
 | `machinery_intact` | `no` = truncated or degraded |
