@@ -258,7 +258,8 @@ its CDS with Pyrodigal.
 extracted directory are both derived from it, so the folder can never disagree with
 the link. The download rule fetches the archive and its `.sha256`, compares the two
 hashes, and **fails rather than extracting** if they differ. Only on a match does it
-extract and write the verified hash into a small marker file, `.verified.sha256`.
+extract the archive, delete it (nothing reads it once it is unpacked), and write the
+verified hash into a small marker file, `.verified.sha256`.
 
 The analysis rule waits for that marker file rather than for the database directory
 itself, and the difference matters: a directory can be left behind by an interrupted or
@@ -350,10 +351,11 @@ caps the total at run time.
 
 The database rules ask for nothing in particular; they fetch or link, once, for the
 whole run. `cazyme_db_download` takes `wget` and `tar` from `workflow/envs/download.yaml`
-and needs only `sha256sum` and `awk` from the computer, both part of every Linux base
-system. It is a local rule: on a cluster it runs on the computer that runs Snakemake,
-which is the one with internet. So is `structure_annotation_db`, which fetches
-Baktfold's database with Baktfold's own installer.
+and needs only standard utilities from the computer (`sha256sum`, `awk`, `mkdir`,
+`basename` and `rm`), all part of every Linux base system. It is a local rule: on a
+cluster it runs on the computer that runs Snakemake, which is the one with internet.
+So is `structure_annotation_db`, which fetches Baktfold's database with Baktfold's
+own installer.
 
 ## What to check afterwards
 
