@@ -1374,22 +1374,27 @@ def test_a_clean_intact_ice_still_earns_high_confidence(tmp_path):
     assert row["spans_contigs"] == "no"
 
 
-def test_a_non_mobilisable_plasmid_is_not_labelled_mobilisable(tmp_path):
+# pytest runs this test once for each value in the list (parametrize). The two
+# values are the two spellings a replicon table can hold for a plasmid with no
+# conjugation genes, relaxase or oriT: "non_mobilisable" is what
+# platon_replicons.py writes, and "non-mobilisable" is what replicon tables made
+# by earlier releases hold. colocalise.py must read both as the same value
+# (PLASMID_MOBILITY_SYNONYMS).
+@pytest.mark.parametrize("written_mobility", ["non_mobilisable", "non-mobilisable"])
+def test_a_non_mobilisable_plasmid_is_not_labelled_mobilisable(tmp_path, written_mobility):
     """Tier 5 is 'on a plasmid'; its generic label must not contradict the typing.
 
     The gene IS acquired (that is the regulatory question), so the tier stays 5,
     but calling a plasmid we just typed non-mobilisable "mobilisable_needs_helper"
     contradicts our own evidence in the column most people read.
 
-    The replicon row spells the value with a hyphen, "non-mobilisable", on
-    purpose. platon_replicons.py writes "non_mobilisable", but colocalise.py
-    also reads replicon tables written with a hyphen (PLASMID_MOBILITY_SYNONYMS),
-    and this test covers those tables.
+    Both spellings of the value in the replicon row (see the comment above)
+    must give tier 5 with the label on_plasmid_typed_non_mobilisable.
     """
     report, audit = run_colocalise(
         tmp_path,
         amr_rows=[amr_row(start=10000, stop=11000)],
-        replicon_rows=[["contig_1", "plasmid", "p1", "non-mobilisable",
+        replicon_rows=[["contig_1", "plasmid", "p1", written_mobility,
                         "no mobility genes detected by Platon"]],
         length_rows=(("contig_1", 50000),),
     )

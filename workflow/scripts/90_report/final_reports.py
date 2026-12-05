@@ -1246,9 +1246,10 @@ CONTEXT_COLUMNS = [
                             "2 Mb or more, plasmid by geNomad), or "
                             "platon for every other call, including a contig Platon skipped whose "
                             "call comes from its length (see plasmid_evidence)"),
-    ("plasmid_mobility", "for a plasmid, conjugative, mobilisable or non_mobilisable from "
-                         "Platon's counts of conjugation and mobilisation genes; unknown when "
-                         "Platon did not classify the contig; NA for a chromosome"),
+    ("plasmid_mobility", "for a plasmid Platon called, conjugative, mobilisable or "
+                         "non_mobilisable, from Platon's counts of conjugation and "
+                         "mobilisation genes; unknown for a plasmid only geNomad called; NA "
+                         "for any other contig"),
     ("plasmid_evidence", "the replicon call's own explanation"),
     ("ice_ime", "is the gene inside an ICE or IME? yes: inside an ICE, IME or AICE; uncertain: "
                 "inside a conjugative region, or within 5,000 bp of an ICE, IME or AICE; no: "
