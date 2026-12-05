@@ -167,12 +167,14 @@ rule AMR_summary:
 # ── abricate_databases — which ABRicate, and which database copies, this run used ──
 # ABRicate carries its own copy of each database, and the copy changes with the
 # ABRicate release. A resistance-gene result is reported with the database it was
-# found in and that database's version or date, so this rule records them once
-# per run.
+# found in and the ABRicate release that carried it, so this rule records
+# ABRicate's version and its list of databases once per run.
 # Takes in: nothing but the pinned ABRicate environment.
 # Does: `abricate --version` and `abricate --list` (one line per database: name,
-#       number of sequences, nucleotide or protein, and the date ABRicate gives
-#       for its copy), joined into one table with the version as a last column.
+#       number of sequences, nucleotide or protein, and a DATE: the day ABRicate's
+#       copy of the database was indexed for BLAST, the same for every database of
+#       one ABRicate package, not the database's own version or release date),
+#       joined into one table with the version as a last column.
 # Produces: 05.amr/abricate/abricate_databases.tsv (ABRICATE_DATABASES_TSV).
 # Consumed by: rule amr_workbook (shared/90_report.smk), which shows the version
 #              and the dates of CARD, NCBI, ResFinder and VFDB; and the user.

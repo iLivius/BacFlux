@@ -480,10 +480,13 @@ The helper scripts are importable Python and are tested outside Snakemake:
 pytest workflow/scripts
 ```
 
-Five tests are reported as skipped: three run only when pointed at real GTDB-Tk and
-GTDB taxonomy files (`BACFLUX_TEST_GTDBTK_SUMMARY`, `_SAMPLE` and `_GENUS`, and
-`BACFLUX_TEST_GTDB_TAXONOMY`), and two report tests need XlsxWriter or BacFlux's
-MultiQC ([Installation](../getting-started/installation.md), section 4). Most tests
+Five tests are reported as skipped. Three check BacFlux's choice of AMRFinderPlus
+organism against real GTDB data and run only when environment variables point at it:
+two read `BACFLUX_TEST_GTDB_TAXONOMY`, the taxonomy table of the GTDB release, and one
+reads `BACFLUX_TEST_GTDBTK_SUMMARY`, the GTDB-Tk summary table of a real hybrid run,
+with `BACFLUX_TEST_GTDBTK_SAMPLE` and `BACFLUX_TEST_GTDBTK_GENUS` naming that sample
+and its genus. Two report tests need XlsxWriter or BacFlux's MultiQC
+([Installation](../getting-started/installation.md), section 4). Most tests
 cover the mobilome helpers. These tests check
 software behaviour rather than biological validity — that a repeat planted at a known
 offset is found, that a confidence cap cannot be bypassed, that a malformed input is

@@ -154,8 +154,16 @@ model check, the replicon table, CARD reporting, plasmid concordance and the mob
 helpers — are plain Python and are tested without Snakemake:
 
 ```bash
-pytest workflow/scripts        # five tests skip unless given real GTDB files, XlsxWriter or BacFlux's MultiQC
+pytest workflow/scripts        # five tests are reported as skipped; see below
 ```
+
+Five tests skip unless they are given what they need. Three check BacFlux's choice of
+AMRFinderPlus organism against real GTDB data: two read `BACFLUX_TEST_GTDB_TAXONOMY`,
+which must point at the taxonomy table of the GTDB release, and one reads
+`BACFLUX_TEST_GTDBTK_SUMMARY`, the GTDB-Tk summary table of a real hybrid run, with
+`BACFLUX_TEST_GTDBTK_SAMPLE` and `BACFLUX_TEST_GTDBTK_GENUS` naming that sample and
+its genus. The other two need XlsxWriter or BacFlux's MultiQC
+([Installation](../getting-started/installation.md), section 4).
 
 ## What the merge did not change
 
