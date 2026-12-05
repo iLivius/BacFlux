@@ -91,7 +91,7 @@ folder for temporary files, and for a `TMPDIR` used in its place, but keeps any
 link in them as written, so a short link to a deep folder keeps the path short.
 Any link in `output_dir` is followed, though, and the default folder for
 temporary files, `<output_dir>/tmp`, is built from the result, so its length is
-that of the real output folder plus 4 characters (see
+that of the real output folder plus 4 bytes (see
 [Temporary files](running.md#temporary-files)). The rest (`input.*_dir`, the five
 required databases, the decontamination file paths) are used exactly as written.
 Give all of them as absolute paths unless you are certain.
