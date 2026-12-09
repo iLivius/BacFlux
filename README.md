@@ -24,7 +24,7 @@ v2.3.0
   </picture>
 </p>
 
-[Open the full-size map in the documentation](https://iLivius.github.io/BacFlux/#the-workflow-at-a-glance).
+[Open the detailed map in the documentation](https://iLivius.github.io/BacFlux/#the-workflow-at-a-glance).
 
 ## 📖 Documentation
 

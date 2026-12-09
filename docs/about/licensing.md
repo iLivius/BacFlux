@@ -23,8 +23,11 @@ Antonielli. Third-party components retain their own terms.
 
 The repository ships **code and URLs**, and no third-party database or model set. The
 third-party data it does carry are small: the adapter and barcode sequences the
-adapter steps search for ([Adapter sequences](#adapter-sequences)) and two tables
-computed from GTDB's metadata ([Tables computed from GTDB](#tables-computed-from-gtdb)).
+adapter steps search for ([Adapter sequences](#adapter-sequences)), two tables
+computed from GTDB's metadata ([Tables computed from GTDB](#tables-computed-from-gtdb)),
+and a subset of the Inter typeface inside the detailed workflow map on the
+[home page](../index.md#the-workflow-at-a-glance), © 2016 The Inter Project Authors,
+under the [SIL Open Font License 1.1](../assets/Inter-LICENSE.txt).
 Every database a run needs is either one you already hold and point the config at, or
 one the workflow fetches for you, on your machine — the arrangement `bakta_db`,
 `gtdbtk_db`, `platon_db` and the CARD link have always had, and the one every optional
