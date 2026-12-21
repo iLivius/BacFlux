@@ -7,7 +7,7 @@ __  __  |  __ `/  ___/_  /_   __  /_  / / /_  |/_/
 _  /_/ // /_/ // /__ _  __/   _  / / /_/ /__>  <
 /_____/ \__,_/ \___/ /_/      /_/  \__,_/ /_/|_|
 
-v2.3.0
+v2.4.0
 ```
 
 **A unified Snakemake workflow for Illumina, ONT, hybrid data or existing bacterial assemblies, integrating decontamination, quality control, taxonomy, annotation, AMR gene detection and mobilome analysis.**
@@ -20,7 +20,7 @@ v2.3.0
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bacflux_workflow_dark.svg">
-    <img src="docs/assets/bacflux_workflow_light.svg" alt="BacFlux v2.3.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.">
+    <img src="docs/assets/bacflux_workflow_light.svg" alt="BacFlux v2.4.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.">
   </picture>
 </p>
 

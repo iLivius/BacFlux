@@ -15,7 +15,7 @@ strain selection alongside phenotypic evidence and application-specific assessme
 
 An optional mobilome module assesses the genomic context and potential mobility
 of detected antimicrobial resistance genes. The configuration key `mode` selects
-the input mode. This site documents version **v2.3.0**.
+the input mode. This site documents version **v2.4.0**.
 
 BacFlux belongs to the [BioFlux](https://github.com/stars/iLivius/lists/bioflux)
 family of pipelines.
@@ -33,8 +33,8 @@ family of pipelines.
 
 ## The workflow at a glance
 
-![BacFlux v2.3.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.](assets/bacflux_workflow_detailed_light.svg#only-light)
-![BacFlux v2.3.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.](assets/bacflux_workflow_detailed_dark.svg#only-dark)
+![BacFlux v2.4.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.](assets/bacflux_workflow_detailed_light.svg#only-light)
+![BacFlux v2.4.0 metro map. Illumina, hybrid, Nanopore and existing assemblies converge on a final genome. Shared analyses lead to MultiQC and per-strain workbooks. A dashed red route assesses AMR mobility, and a magenta dash-dot route profiles ecological traits.](assets/bacflux_workflow_detailed_dark.svg#only-dark)
 
 The four solid lines represent the input modes. Each takes its own route to
 `contigs_final.fasta`, the genome each mode delivers, and from there runs through the
