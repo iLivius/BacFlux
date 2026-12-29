@@ -290,7 +290,10 @@ def check():
                     continue                                    # the stand-in used to
                                                                 # explain how the
                                                                 # ../../envs/ hop works
-                if candidate in USER_CREATED_FILES:
+                # A file inside one of those folders is user-created as well: config/runs/ is
+                # empty in a fresh clone, so anything named inside it is written later.
+                if candidate in USER_CREATED_FILES or any(
+                        candidate.startswith(folder + "/") for folder in USER_CREATED_FILES):
                     continue                                    # each user makes it
                 if not os.path.exists(os.path.join(REPO_ROOT, candidate)):
                     problems.append(f"{where}: path does not exist: {candidate}")
