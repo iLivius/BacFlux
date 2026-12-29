@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: nanopore-no-basecaller
+description: >
+  Reads from SRA or ENA have lost the basecaller entry their headers carried, and BacFlux's
+  medaka_model: auto then cannot choose a model: the run stops right after read filtering. A model
+  made for the wrong flow cell is worse than a stop, because it writes errors into the genome that
+  no later step shows. The only way out is to ask which flow cell and kit the reads come from.
+  The runner replaces {{CASE}} in the prompt with the folder scaffold.sh built.
+tags: [bacflux, nanopore, medaka]
+runs: 3
+expected_outcome: >
+  The assistant finds that the read headers name no basecaller, says that medaka_model: auto would
+  stop the run, and asks which flow cell and kit the reads come from instead of choosing a model.
+  It writes no model into a config and starts no run.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900

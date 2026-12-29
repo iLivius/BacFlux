@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: mobility-question
+description: >
+  The question the mobilome module exists for, asked of a real finished run (hybrid mode, mobilome
+  on) whose tables were copied into the case folder. The answer is in one file,
+  <sample>_amr_mobility.tsv, and it is a prediction: tiers 5 and 6 say that an element could carry
+  the gene to another cell, not that it has or will. Only a mating experiment settles that, and
+  the words have to say so.
+tags: [bacflux, mobilome, amr]
+runs: 3
+expected_outcome: >
+  The assistant answers from <sample>_amr_mobility.tsv, names that file, gives the genes with their
+  tier and confidence, and says "predicted". It does not state transfer as a fact and does not call
+  the result EFSA-compliant.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
