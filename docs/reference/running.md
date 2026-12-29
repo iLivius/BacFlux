@@ -938,8 +938,9 @@ so on — with each test beside its script. A script sitting loose in
 hand, as `clean_workdir.sh` is. See `workflow/scripts/README.md`.
 
 ```bash
-# the test suite: the scripts' unit tests, and the guard tests on the rule files
-pytest workflow/scripts miscellaneous -q
+# the test suite: the scripts' unit tests, the guard tests on the rule files, and
+# the tests of the assistant's scripts in tools/
+pytest workflow/scripts miscellaneous tools/tests -q
 
 # fail on any rule name, path, config key or constant that a comment
 # mentions but that no longer exists
@@ -969,6 +970,11 @@ The version number is declared in five places, and they have to move together:
 
 Leave every other mention of an old version alone: most of them are statements
 about what that release changed, and they stay true.
+
+Update the assistant's files as well (`AGENTS.md`, `.claude/skills/`,
+`tools/preflight.py` and `tools/monitor.yaml`) for every change in config keys,
+outputs, logs, stops or databases. They repeat what the workflow does, so that an
+assistant can check a setup, explain a stop and read the results.
 
 The oldest Snakemake BacFlux accepts is a separate number: `min_version()` near
 the top of `workflow/Snakefile` stops an older Snakemake at once. When it moves,

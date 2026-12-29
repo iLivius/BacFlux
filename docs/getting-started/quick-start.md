@@ -132,10 +132,11 @@ and dots included, is accepted.
 
 !!! tip "Edit a copy, not the shipped file"
 
-    `config/config_custom.yaml` is the one name `.gitignore` already knows, so a
-    copy under that name survives a `git pull` and never lands in a commit. Any
-    other name runs just as well but is not ignored. Either way, leave
-    `config/config.yaml` alone so you always have the commented template to read.
+    `.gitignore` already knows `config/config_custom.yaml` and the folder
+    `config/runs/`, so a copy under that name or in that folder survives a
+    `git pull` and never lands in a commit. Any other name runs just as well but
+    is not ignored. Either way, leave `config/config.yaml` alone so you always
+    have the commented template to read.
 
 ## Step 4 — the dry run
 

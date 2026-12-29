@@ -33,3 +33,7 @@ per decision and a column giving the reason. Nothing is dropped silently.
 
 Run the tests described under
 [For contributors](https://ilivius.github.io/BacFlux/reference/running/#for-contributors).
+
+Update the agent files, `AGENTS.md`, `.claude/skills/`, `tools/preflight.py` and
+`tools/monitor.yaml`, for any change in config keys, outputs, logs, stops or
+databases. They tell a coding assistant how to run BacFlux and read its results.
