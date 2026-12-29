@@ -11,9 +11,10 @@
 #      commands docs/getting-started/installation.md gives users (sections 2 and
 #      4), so a change that breaks either documented command fails this run too.
 #   4. It runs the whole test suite: the unit tests of the helper scripts
-#      (workflow/scripts/) and the guard tests in miscellaneous/, which read the
+#      (workflow/scripts/), the guard tests in miscellaneous/, which read the
 #      rule files and check the configuration, several of them by dry-running
-#      Snakemake on empty stub inputs.
+#      Snakemake on empty stub inputs, and the tests of the assistant's scripts
+#      (tools/tests/).
 #
 # What a pass means. The tests need no database and no analysis tool, which is
 # why they can run here at all: a real run needs about 450 GB of databases, and a
@@ -21,15 +22,16 @@
 # configuration checks, the rule-file guards and the helper scripts behave as
 # their tests expect. It does not say that a genome went through the workflow.
 #
-# Five tests are reported as skipped, by design, because the runner lacks what
+# Six tests are reported as skipped, by design, because the runner lacks what
 # each one needs (docs/getting-started/installation.md, section 4, lists them):
 # three need real GTDB data (the release's taxonomy table, or the GTDB-Tk
 # summary table of a real run), named by BACFLUX_TEST_* environment variables;
 # one needs the MultiQC version BacFlux installs for its report, named by
-# BACFLUX_TEST_MULTIQC; and one writes a real .xlsx workbook with XlsxWriter,
+# BACFLUX_TEST_MULTIQC; one writes a real .xlsx workbook with XlsxWriter,
 # which is in the workbook rules' own environment (workflow/envs/report.yaml)
-# but comes with neither of the two packages installed below. This workflow
-# sets none of those variables.
+# but comes with neither of the two packages installed below; and one, in
+# tools/tests/, needs the git history of the template the assistant's scripts
+# are copied from. This workflow sets none of those variables.
 
 name: tests
 
@@ -83,11 +85,11 @@ jobs:
         run: conda install -y -n snakemake -c conda-forge pytest
 
       # The documented command, with -ra in place of -q: at the end, pytest lists
-      # every test that did not pass and why, so the five skipped tests are named
+      # every test that did not pass and why, so the six skipped tests are named
       # in the log rather than only counted.
       - name: Run the test suite
         run: |
           conda activate snakemake
           # Record in the log which Snakemake ran the tests.
           snakemake --version
-          pytest workflow/scripts miscellaneous -ra
+          pytest workflow/scripts miscellaneous tools/tests -ra

@@ -152,16 +152,16 @@ the list above:
 `workflow/envs/python.yaml`, a pinned Python with nothing else in it.
 The scripts import only Python's standard library, so there is no `pip install` step.
 
-Apart from the five tests listed below, the helper scripts' unit tests need nothing
+Apart from the six tests listed below, the helper scripts' unit tests need nothing
 but Python and `pytest`, so they run from the launcher environment. `pytest` is not
 in the environment created above, so add it first:
 
 ```bash
 conda install -n snakemake -c conda-forge pytest
-pytest workflow/scripts miscellaneous -q    # five tests are reported as skipped; see below
+pytest workflow/scripts miscellaneous tools/tests -q    # six tests are reported as skipped; see below
 ```
 
-Five tests are skipped by design, because each needs something the launcher
+Six tests are skipped by design, because each needs something the launcher
 environment does not have:
 
 - three check BacFlux's choice of AMRFinderPlus organism against real GTDB data,
@@ -177,11 +177,15 @@ environment does not have:
   launcher environment;
 - one builds a MultiQC report from the trait summary with the MultiQC version
   BacFlux installs for its report (`workflow/envs/multiqc.yaml`), and runs only
-  when `BACFLUX_TEST_MULTIQC` names that MultiQC program.
+  when `BACFLUX_TEST_MULTIQC` names that MultiQC program;
+- one, in `tools/tests/`, reads an older file from the git history of the template
+  that the assistant's scripts are copied from. That history is not part of this
+  repository, so here the test is always skipped.
 
 `miscellaneous/` holds the workflow's own guard tests. They read the rule files and
 check, for example, that every helper rule names its Python environment and that
-every download rule is a local rule.
+every download rule is a local rule. `tools/tests/` tests the scripts a coding
+assistant uses to check a setup, start a run and follow it.
 
 ## 5. Reference databases
 

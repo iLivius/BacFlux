@@ -180,6 +180,11 @@ For a local run, `--cores N` sets the CPU budget allocated through the rules'
 stops enforcing the core budget. See
 [Running BacFlux](https://iLivius.github.io/BacFlux/reference/running/).
 
+To work with an assistant, activate the `snakemake` environment and start
+[Claude Code](https://claude.com/claude-code) inside the repository: with the files in it
+([`AGENTS.md`](AGENTS.md)), it can check the setup, write a config, start and follow a
+run, and read the results with you.
+
 Always dry-run first. Nearly all of BacFlux's validation happens while the plan is being
 built, so `-n` costs seconds and catches a wrong mode, a missing input directory or a bad
 sample name before the first job starts — and its header names the mode, the phage caller,
