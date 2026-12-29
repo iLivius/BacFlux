@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 """Claude Code hook that keeps databases, inputs and run outputs read-only.
 
     guard.py [--cleanup-script NAME]... [--config-reminder]    (hook JSON on stdin)

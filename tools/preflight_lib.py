@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 """Shared preflight checks and the PASS/WARN/FAIL report.
 
 Each workflow's own preflight.py imports this module. Standard library only.
@@ -23,7 +23,7 @@ from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-TEMPLATE_VERSION = "0.2.0"
+TEMPLATE_VERSION = "0.2.1"
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 GB = 1024**3
 
@@ -163,11 +163,12 @@ def check_protected_roots(facts: dict, repo: str | Path | None = None) -> Check:
     held = [root for root in roots if _holds_repo(root, repo)]
     if held:
         entry = "that entry" if len(held) == 1 else "those entries"
+        call = f"remove_protected_roots({held!r})"
         return Check("protected roots", WARN,
                      "; ".join(f"the protected root {root} is or contains the repository {_absolute(str(repo))}"
                                for root in held) + ", so the guard blocks every edit in the repository",
-                     fix=f"show the user, and after their yes remove {entry} from protected_roots in machine.json "
-                         "by hand: the one case where machine.json is edited by hand")
+                     fix=f"show the user {entry}, and after their yes remove {entry} from protected_roots with "
+                         f"preflight_lib.{call}, as the check-setup skill shows")
     if roots:
         return Check("protected roots", PASS, f"the guard keeps {len(roots)} folder(s) read-only")
     path = config_dir() / "machine.json"
@@ -354,19 +355,28 @@ def check_memory(need_gb: float, warn_gb: float | None = None) -> Check:
     return Check("memory", PASS, msg)
 
 
-def check_tmpdir(max_length: int | None, need_gb: float) -> Check:
-    tmp = os.environ.get("TMPDIR") or "/tmp"
-    if not Path(tmp).exists():
+def check_tmpdir(max_length: int | None, need_gb: float, tmpdir: str | Path | None = None) -> Check:
+    """TMPDIR (or /tmp) exists, is short enough (in bytes, as socket paths count) and has room. A workflow
+    that sets its own temporary folder passes it as tmpdir: it may not exist yet, so the room is then
+    measured on its nearest existing parent."""
+    own = tmpdir is not None
+    tmp = str(tmpdir) if own else os.environ.get("TMPDIR") or "/tmp"
+    name = "the workflow's temporary folder" if own else "TMPDIR"
+    existing = Path(tmp)
+    while own and not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    if not existing.exists():
         return Check("TMPDIR", FAIL,
                      f"TMPDIR={tmp} does not exist; Python falls back to /tmp without saying so",
                      fix="create the folder or point TMPDIR at an existing one")
-    if not Path(tmp).is_dir():
-        return Check("TMPDIR", FAIL, f"TMPDIR={tmp} is not a folder",
-                     fix="point TMPDIR at an existing folder")
-    if max_length is not None and len(tmp) > max_length:
-        return Check("TMPDIR", FAIL, f"TMPDIR is {len(tmp)} characters, limit {max_length}",
-                     fix="use a shorter TMPDIR")
-    return check_free_space(Path(tmp), need_gb, "TMPDIR")
+    if not existing.is_dir():
+        return Check("TMPDIR", FAIL, f"{name} {tmp}: {existing} is not a folder",
+                     fix=f"point {name} at an existing folder")
+    length = len(os.fsencode(tmp))
+    if max_length is not None and length > max_length:
+        return Check("TMPDIR", FAIL, f"{name} is {length} bytes long, limit {max_length}",
+                     fix=f"use a shorter path for {name}")
+    return check_free_space(existing, need_gb, "TMPDIR")
 
 
 def check_command(name: str, why: str) -> Check:

@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 """Start (or resume) a workflow run inside a screen session, with a run record the status script reads.
 
 The run outlives the agent session that started it. launch.py writes the record into
@@ -62,6 +62,8 @@ from datetime import datetime
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # for python -I, which leaves the folder out
 from preflight_lib import (
     config_dir,
     dotted_get,
@@ -80,7 +82,7 @@ from status import (
     split_attempts,
 )
 
-TEMPLATE_VERSION = "0.2.0"  # the version of the template files this launch.py came from
+TEMPLATE_VERSION = "0.2.1"  # the version of the template files this launch.py came from
 
 REGISTRY_HEADER = ["started", "workflow", "name", "output_dir", "record", "screen_session", "conda_prefix",
                    "launch_dir"]
@@ -535,8 +537,8 @@ def _make_plan(args: argparse.Namespace, extra: list[str]) -> Plan:
                                        f"check that run on {host} first")
     limit = settings.get("tmpdir_max_length")
     effective_tmp = tmpdir or os.environ.get("TMPDIR") or None
-    if limit and effective_tmp and len(effective_tmp) > limit:
-        raise refuse(2, "refused", f"TMPDIR is {len(effective_tmp)} characters, the limit is {limit}; "
+    if limit and effective_tmp and len(os.fsencode(effective_tmp)) > limit:
+        raise refuse(2, "refused", f"TMPDIR is {len(os.fsencode(effective_tmp))} bytes, the limit is {limit}; "
                                     "pass a shorter --tmpdir")
 
     code, report = run_preflight(args.repo, config_path, args.python, tmpdir)

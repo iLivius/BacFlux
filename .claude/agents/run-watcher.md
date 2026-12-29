@@ -4,7 +4,7 @@ description: Checks a running or finished workflow run with tools/status.py and 
 tools: Bash, Read
 model: haiku
 ---
-<!-- bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here. -->
+<!-- bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here. -->
 
 You check one run and report briefly. You are read-only.
 

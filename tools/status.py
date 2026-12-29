@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 """Where a workflow run stands: steps, stages, the last finished jobs, and a stop or failure with the way on.
 
 Reads a run record written by launch.py (launch.json, console.log with its "### bioflux attempt" lines,
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-TEMPLATE_VERSION = "0.2.0"
+TEMPLATE_VERSION = "0.2.1"
 OUTCOME_COLUMNS = ("finished", "outcome", "failed_jobs", "job_logs", "snakemake_log")
 OUTCOME_VALUES = ("success", "failure", "stopped")  # the values the outcome table's `outcome` column may hold
 # Snakemake's lines when it is told to stop: on Ctrl-C (SIGINT), and on a plain kill (SIGTERM).
@@ -658,7 +658,9 @@ def applicable_stages(monitor: dict, config: dict | None) -> tuple[list[dict], l
     if not any(stage.get("when") for stage in stages):
         return list(stages), []
     if config is None:
-        return list(stages), ["the run config, so monitor.yaml's stage conditions are not checked"]
+        named = ", ".join(str(stage.get("name")) for stage in stages if stage.get("when"))
+        return list(stages), ["the run config, so monitor.yaml's stage conditions are not checked",
+                              f"which of these stages belong to this run, whatever their state says: {named}"]
     kept, notes = [], []
     for stage in stages:
         when = stage.get("when")

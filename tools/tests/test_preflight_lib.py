@@ -1,7 +1,8 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 import gzip
 import json
 from collections import namedtuple
+from pathlib import Path
 from types import SimpleNamespace
 
 import preflight_lib as pl
@@ -23,7 +24,7 @@ def test_exit_code_and_text():
 
 def test_render_json():
     data = json.loads(pl.render_json([pl.Check("a", pl.WARN, "m", "f")], "metaflux"))
-    assert data["workflow"] == "metaflux" and data["template_version"] == "0.2.0"
+    assert data["workflow"] == "metaflux" and data["template_version"] == "0.2.1"
     assert data["checks"] == [{"name": "a", "status": "WARN", "message": "m", "fix": "f"}]
     assert data["summary"] == {"pass": 0, "warn": 1, "fail": 0}
 
@@ -296,7 +297,7 @@ def test_check_protected_roots_warns_when_a_root_holds_the_repository(config_dir
         assert (check.name, check.status) == ("protected roots", "WARN")
         assert f"the protected root {held} is or contains the repository {repo}" in check.message
         assert "blocks every edit in the repository" in check.message
-        assert "remove that entry from protected_roots" in check.fix and "by hand" in check.fix
+        assert "remove that entry from protected_roots" in check.fix and "remove_protected_roots" in check.fix
     elsewhere = [str(tmp_path / "data"), str(tmp_path / "work/Toy"), str(repo / "resources/db")]
     assert pl.check_protected_roots({"protected_roots": elsewhere}, repo=repo).status == "PASS"
     assert pl.check_protected_roots({"protected_roots": [str(tmp_path / "work")]}).status == "PASS"  # no repo
@@ -313,3 +314,30 @@ def test_check_inputs_protected_when_the_repository_lies_in_an_input_folder(tmp_
         assert f"the repository {repo} lies in the input folder {folder}" in check.message
         assert "every edit in the repository" in check.message and "protect" not in check.fix
     assert "add_protected_roots" in checks[3].fix
+
+
+def test_check_tmpdir_counts_bytes(monkeypatch, tmp_path):
+    monkeypatch.setattr(pl.shutil, "disk_usage", lambda p: Usage(1000 * GB, 0, 500 * GB))
+    folder = tmp_path / ("\u00e9" * 10)
+    folder.mkdir()
+    monkeypatch.setenv("TMPDIR", str(folder))
+    assert pl.check_tmpdir(len(str(folder)), 4).status == "FAIL"
+
+
+def test_check_tmpdir_takes_the_workflows_own_folder(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(pl.shutil, "disk_usage", lambda p: seen.append(Path(p)) or Usage(1000 * GB, 0, 500 * GB))
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "missing"))
+    later = tmp_path / "results" / "tmp"  # the workflow makes it during the run
+    assert pl.check_tmpdir(None, 4, tmpdir=later).status == "PASS"
+    assert seen == [tmp_path] and not later.exists()
+    assert pl.check_tmpdir(10, 4, tmpdir=later).status == "FAIL"
+    (tmp_path / "file").write_text("")
+    assert pl.check_tmpdir(None, 4, tmpdir=tmp_path / "file" / "tmp").status == "FAIL"
+
+
+def test_check_protected_roots_names_the_removing_function(config_dir, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    check = pl.check_protected_roots({"protected_roots": [str(tmp_path)]}, repo=repo)
+    assert "remove_protected_roots" in check.fix and "by hand" not in check.fix

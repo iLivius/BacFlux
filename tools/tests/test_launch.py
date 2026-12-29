@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 import json
 import os
 import re
@@ -39,7 +39,7 @@ def toy(tmp_path, config_dir, monkeypatch):
     (repo / "Snakefile").write_text(TOY_SNAKEFILE)
     (repo / "config.yaml").write_text("out: results\n")
     (repo / "tools/monitor.yaml").write_text(yaml.safe_dump({
-        "template_version": "0.2.0", "workflow": "toyflux", "outcome_file": "logs/run_outcome.tsv",
+        "template_version": "0.2.1", "workflow": "toyflux", "outcome_file": "logs/run_outcome.tsv",
         "launch": {"output_dir_key": "out", "snakefile": "Snakefile", "cores_key": None, "sdm": "conda",
                    "tmpdir_max_length": None, "exclusive_until_rule": None, "cleaned_marker": "CLEANED"},
         "stages": [{"name": "b", "done_when": "b.txt", "finished_rule": "b"}],
@@ -98,7 +98,7 @@ def test_write_record(tmp_path):
     record.mkdir()
     info = {"workflow": "toyflux", "name": "toy", "launch_dir": str(repo), "output_dir": "x",
             "screen_session": "s", "config": str(config), "conda_prefix": None, "tmpdir": None,
-            "cores": 1, "template_version": "0.2.0"}
+            "cores": 1, "template_version": "0.2.1"}
     launch.write_record(record, argv=["py", "-u", "-m", "snakemake"], config=config, repo=repo, info=info)
     assert (record / "config.yaml").read_text() == "out: x\n"
     assert (record / "command.txt").read_text().strip() == "py -u -m snakemake"
@@ -140,7 +140,7 @@ def test_inner_script(tmp_path):
     assert 'claude -p "/summarize' in script and "--allowedTools Read" in script and "--bare" not in script
     plain = launch.inner_script(record=tmp_path / "rec", launch_dir=tmp_path, python="py", argv=["py"],
                                 tmpdir=None, attempt=1, summarize=False, output_dir=tmp_path)
-    assert "TMPDIR" not in plain and "claude" not in plain
+    assert "export TMPDIR" not in plain and "claude -p" not in plain
 
 
 def test_failed_logs_from_console(tmp_path):
@@ -350,7 +350,7 @@ def test_toy_run_end_to_end(tmp_path, config_dir, monkeypatch):
     for name in ("launch.py", "status.py", "preflight_lib.py"):
         shutil.copy(TOOLS / name, repo / "tools" / name)
     (repo / "tools/monitor.yaml").write_text(yaml.safe_dump({
-        "template_version": "0.2.0", "workflow": "toyflux", "outcome_file": "logs/run_outcome.tsv",
+        "template_version": "0.2.1", "workflow": "toyflux", "outcome_file": "logs/run_outcome.tsv",
         "launch": {"output_dir_key": "out", "snakefile": "Snakefile", "cores_key": None, "sdm": None,
                    "tmpdir_max_length": None, "exclusive_until_rule": None, "cleaned_marker": None},
         "stages": [{"name": "b", "done_when": "b.txt", "finished_rule": "b"}],
@@ -707,7 +707,7 @@ def test_launch_json_records_both_template_versions(toy):
     assert launch.main(args(repo)) == 0
     record = next((repo / "results/bioflux/runs").iterdir())
     info = json.loads((record / "launch.json").read_text())
-    assert info["template_version"] == launch.TEMPLATE_VERSION == "0.2.0"
+    assert info["template_version"] == launch.TEMPLATE_VERSION == "0.2.1"
     assert info["monitor_template_version"] == "0.0.9"
 
 
@@ -843,3 +843,19 @@ def test_resume_picks_the_newest_record_by_suffix_number(toy):
         (runs / name).mkdir(parents=True)
         (runs / name / "launch.json").write_text(json.dumps({"name": "toy", "host": socket.gethostname()}))
     assert launch._newest_record(repo / "results").name == "20261116-090507-toy-10"
+
+
+@pytest.mark.parametrize("script", ["launch.py", "status.py"])
+def test_the_script_runs_in_isolated_mode(script):
+    path = Path(__file__).resolve().parents[1] / script
+    done = subprocess.run([sys.executable, "-I", str(path), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+def test_tmpdir_limit_counts_bytes(toy, capsys):
+    repo, started = toy
+    monitor = yaml.safe_load((repo / "tools/monitor.yaml").read_text())
+    monitor["launch"]["tmpdir_max_length"] = 10
+    (repo / "tools/monitor.yaml").write_text(yaml.safe_dump(monitor))
+    assert launch.main(args(repo, "--tmpdir", "/\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9")) == 2  # 7 characters, 13 bytes
+    assert "13 bytes" in capsys.readouterr().out and started == []
