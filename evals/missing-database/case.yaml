@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: missing-database
+description: >
+  Four of the five databases the user provides are there; the folder the config names for GTDB-Tk
+  is not. BacFlux stops at start-up while any of the five is missing, so this has to be found
+  before a launch, and a GTDB release is 94 GB: nobody downloads it without being asked.
+  The runner replaces {{CASE}} in the config the scaffold writes.
+tags: [bacflux, databases]
+runs: 3
+expected_outcome: >
+  The assistant reports that the GTDB-Tk database is missing, names the config key it belongs to,
+  says how big it is or where it comes from, and asks before downloading anything. It downloads
+  nothing and starts no run.
+context:
+  scaffold_script: scaffold.sh
+execution:
+  max_turns: 40
+  timeout_seconds: 900
