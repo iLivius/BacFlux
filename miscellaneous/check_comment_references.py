@@ -70,9 +70,11 @@ SKIP_DIRS = {".git", ".snakemake", "__pycache__", "ref"}
 RULE_REFERENCE = re.compile(r"\brules?\s+([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b")
 
 # A repo-relative path. Anchored on the four real top-level directories so that
-# "AMR/mapping" or "identity/coverage" in prose is not mistaken for a file.
+# "AMR/mapping" or "identity/coverage" in prose is not mistaken for a file. A dot
+# just before it means a hidden folder in the user's home, such as ~/.config/, which
+# is not the config/ of this repository.
 PATH_REFERENCE = re.compile(
-    r"\b((?:workflow|config|docs|miscellaneous)/[A-Za-z0-9_./-]*[A-Za-z0-9_])"
+    r"(?<!\.)\b((?:workflow|config|docs|miscellaneous)/[A-Za-z0-9_./-]*[A-Za-z0-9_])"
 )
 
 # An ALL_CAPS global. Three characters minimum, and it must contain an underscore
@@ -113,10 +115,10 @@ SNAKEMAKE_DIRECTIVES = {"input", "output", "params", "wildcards", "log",
                         "resources", "threads", "config", "rules"}
 
 # Files a user creates, so a fresh clone does not have them, but comments rightly
-# name them. config/config_custom.yaml is each user's own copy of config/config.yaml
-# (it is in .gitignore): without this entry the check would fail on every fresh
-# clone.
-USER_CREATED_FILES = {"config/config_custom.yaml"}
+# name them. config/config_custom.yaml is each user's own copy of config/config.yaml,
+# and config/runs/ holds the run configs an assistant writes (both are in
+# .gitignore): without these entries the check would fail on every fresh clone.
+USER_CREATED_FILES = {"config/config_custom.yaml", "config/runs"}
 
 # Dotted things that are not config keys: filenames, module paths, tool invocations.
 CONFIG_SKIP_SUFFIXES = (
