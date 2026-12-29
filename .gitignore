@@ -31,6 +31,8 @@ site/
 /synth.tsv
 /synth_*.tsv
 
-# Settings for a local coding assistant, not part of the workflow. The rules for
-# contributors are in CONTRIBUTING.md.
-/CLAUDE.md
+# AGENTS.md, CLAUDE.md, .claude/ and tools/ tell a coding assistant how to run
+# BacFlux, and are part of the repository. These two are not: your own notes to the
+# assistant, and the run configs it writes, which hold the paths of your computer.
+CLAUDE.local.md
+config/runs/

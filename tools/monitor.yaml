@@ -1,0 +1,210 @@
+# What tools/status.py and tools/launch.py need to know about BacFlux: how a run is started, its stages,
+# the points where BacFlux stops on purpose, the known failures and the lines that only look like errors.
+# When a rule, an output, a log or a message changes in the workflow, change it here too:
+# tools/tests/test_bacflux_monitor.py fails when a rule or a BacFlux text below is no longer in the code.
+template_version: "0.2.0"
+workflow: bacflux
+outcome_file: logs/run_outcome.tsv    # BacFlux adds one row when a run ends: success, failure or stopped
+cleanup_scripts: [clean_workdir.sh]   # in workflow/scripts/, with a wrapper of the same name in miscellaneous/
+run_files: [config/runs/]             # the run configs the configure skill writes; git-ignored
+launch:
+  output_dir_key: directories.output_dir
+  snakefile: workflow/Snakefile
+  cores_key: resources.threads
+  sdm: conda
+  tmpdir_max_length: null             # tools/preflight.py checks the folder BacFlux will really use, in bytes
+  exclusive_until_rule: null
+  cleaned_marker: null                # clean_workdir.sh leaves no marker; tools/preflight.py recognizes a cleaned folder
+  input_dir_keys: [input.illumina_dir, input.nanopore_dir, input.contigs_dir]
+
+# In workflow order. A stage counts as done once the first sample has finished it: with several samples, compare
+# the number of paths in its evidence with the number of samples. No numbers are extracted, because every result
+# file of BacFlux belongs to one sample.
+stages:
+  - name: Illumina reads trimmed
+    done_when: 01.reads/{sample}/illumina/{sample}_fastp.json
+    finished_rule: trim_adapters
+    when: {key: mode, in: [illumina, hybrid]}
+  - name: Nanopore reads filtered
+    done_when: 01.reads/{sample}/ont/filt_qc
+    finished_rule: filtered_long_read_qc
+    when: {key: mode, in: [nanopore, hybrid]}
+  - name: Medaka model checked           # stays pending when medaka_model is false: nothing is checked then
+    done_when: 02.assembly/{sample}/{sample}_medaka_model.txt
+    finished_rule: check_medaka_model
+    when: {key: mode, in: [nanopore, hybrid]}
+  - name: contamination screen
+    done_when: 02.assembly/{sample}/contaminants/contig_taxonomy_decisions.tsv
+    finished_rule: select_contigs
+  - name: final genome (nanopore)
+    done_when: 02.assembly/{sample}/contigs_final.fasta
+    finished_rule: finalize_contigs
+    when: {key: mode, in: [nanopore]}
+  - name: final genome (hybrid)
+    done_when: 02.assembly/{sample}/contigs_final.fasta
+    finished_rule: short_read_correction
+    when: {key: mode, in: [hybrid]}
+  - name: CheckM completeness
+    done_when: 02.assembly/{sample}/eval/checkm/{sample}_checkm_stats.tsv
+    finished_rule: completeness_and_contamination
+  - name: GTDB-Tk taxonomy
+    done_when: 03.taxonomy/{sample}/classify/gtdbtk.*.summary.tsv
+    finished_rule: taxonomic_assignment
+  - name: Bakta annotation
+    done_when: 04.annotation/bakta/{sample}/{sample}.txt
+    finished_rule: annotation
+  - name: eggNOG annotation
+    done_when: 04.annotation/eggnog/{sample}/{sample}.emapper.annotations
+    finished_rule: functional_annotation
+  - name: antiSMASH gene clusters
+    done_when: 04.annotation/antismash/{sample}/index.html
+    finished_rule: secondary_metabolites_analysis
+  - name: dbCAN carbohydrate enzymes
+    done_when: 04.annotation/dbcan/{sample}/substrate_prediction.tsv
+    finished_rule: cazyme_gene_cluster
+  - name: Baktfold annotation
+    done_when: 04.annotation/baktfold/{sample}/{sample}.summary.txt
+    finished_rule: structure_annotation
+    when: {key: baktfold.run, in: [true]}
+  - name: trait profile
+    done_when: 04.annotation/traits/{sample}/{sample}_trait_profile.tsv
+    finished_rule: trait_profile
+    when: {key: traits.run, in: [true]}
+  - name: resistance and virulence genes
+    done_when: 05.amr/abricate/{sample}/AMR_summary.txt
+    finished_rule: AMR_summary
+  - name: reads against CARD
+    done_when: 05.amr/mapping/{sample}/{sample}_CARD_report.tsv
+    finished_rule: card_mapping_report
+    when: {key: mode, in: [illumina, hybrid]}
+  - name: plasmids
+    done_when: 06.plasmids/{sample}/platon/verified_plasmids.txt
+    finished_rule: plasmid_search
+  - name: prophages
+    done_when: 07.phages/checkv/{sample}/quality_summary.tsv
+    finished_rule: viral_quality
+  - name: mobility of the resistance genes
+    done_when: 08.mobilome/{sample}/{sample}_amr_mobility.tsv
+    finished_rule: amr_mge_colocalisation
+    when: {key: mobilome.run, in: [true]}
+  - name: AMR workbook
+    done_when: 10.workbooks/{sample}_amr.xlsx
+    finished_rule: amr_workbook
+  - name: MultiQC report
+    done_when: 09.report/multiqc_report.html
+    finished_rule: multiqc
+
+# Points where BacFlux stops on purpose. The first one that matches is reported, always with its own rule name.
+stops:
+  - rule: start-up
+    match: "^\\[BacFlux\\] (No configuration supplied|mode[ =]|(config|input|directories|links|parameters|resources|phage|mobilome|baktfold|traits)\\.|\\w+ is a block|Invalid links|Sample name|Missing Illumina mate|No suitable|More than one|\\w+ file format|no (Illumina R1|ONT) files|hybrid mode needs|The folder for temporary files)"
+    where: console
+    reason: "BacFlux refused a setting, a path or an input file name before any job started"
+    way_on: "The [BacFlux] line in the console names the key or the file and says what to change. Correct the config with the configure skill, repeat its dry run, then start again"
+  - rule: start-up
+    match: "^KeyError in file .*00_common\\.smk"
+    where: console
+    reason: "The config lacks a key that every run needs, most likely mode, as in a config written for BacFlux v1"
+    way_on: "Write a new config from config/config.yaml with the configure skill, and copy the paths over from the old one"
+  - rule: check_medaka_model
+    match: "Medaka could not work out a model from the reads"
+    where: rule_log
+    reason: "Medaka could not choose a polishing model: the reads name no basecaller model (usual for SRA and ENA downloads), or they come from an R9.4.1 flow cell, which the automatic choice does not cover. Medaka's own words follow in the log; a failed download there means this computer could not reach GitHub"
+    way_on: "Ask which flow cell and kit the reads come from, set parameters.<mode>.medaka_model to a model for that flow cell with the configure skill, then resume"
+  - rule: check_medaka_model
+    match: "Configured medaka_model .* is not available"
+    where: rule_log
+    reason: "The installed Medaka does not know the model named in the config"
+    way_on: "Choose a model for the flow cell of the reads from the table in the log, set it with the configure skill, then resume"
+  - rule: check_medaka_model
+    match: "its weights are not stored on this computer and could not be downloaded"
+    where: rule_log
+    reason: "The Medaka model exists, but its weights could not be downloaded from GitHub"
+    way_on: "Resume when this computer can reach GitHub"
+  - rule: select_contigs
+    match: "no contigs were kept with mode"
+    where: rule_log
+    reason: "The contamination screen kept no contig of this sample, so nothing is left to annotate. The log lists every contig with its genus and the reason it went"
+    way_on: "Go through the genus table in the log with the user: is it the expected organism, a mixture, or one that the BLAST database does not know? Agree on parameters.decontamination, or on taking the sample out, then resume"
+  - rule: select_contigs
+    match: "is include, but no genus to keep is given for this sample"
+    where: rule_log
+    reason: "decontamination.mode is include, and no genus to keep is named for this sample"
+    way_on: "Name the genus in include_genera, or per sample in include_genera_by_sample or sample_overrides, then resume"
+  - rule: univec_illumina
+    match: "univec_illumina: the file downloaded from .* so it was NOT used"
+    where: rule_log
+    reason: "The adapter list that was downloaded is not the one its checksum in the config belongs to"
+    way_on: "Put links.univec_link and links.univec_sha256 back to the values in config/config.yaml, then resume"
+
+# Known failures of a tool, a download or the machine. The first one that matches is reported, with the failed job's rule.
+failures:
+  - match: "checksum mismatch|does not match its published checksum|corrupt database file! MD5"
+    where: rule_log
+    cause: "A downloaded database archive is incomplete, or not the file its checksum belongs to; BacFlux has not used it"
+    fix: "Resume to download it again. If it fails again, compare the link and its checksum in the config with config/config.yaml, or use a copy from another computer"
+  - match: "ERROR 403: Forbidden"
+    where: rule_log
+    cause: "The server refused this computer. Zenodo does so when it has blocked the institute's internet address"
+    fix: "Resume later. If it goes on, fetch the database on another computer and name the copy in the directories.*_db key of that database (docs/troubleshooting.md, Zenodo 403), then resume"
+  - match: "ERROR 404: Not Found|HTTP Error 404"
+    where: rule_log
+    cause: "The address of a download does not exist"
+    fix: "Compare the link in the config with the one in config/config.yaml, correct it, then resume"
+  - match: "connections in a row to .* added nothing|is still incomplete after 200 connections"
+    where: rule_log
+    cause: "The ICEberg server kept dropping the connection"
+    fix: "Resume: the download starts again. If it goes on, leave the iceberg layer off or name a copy in mobilome.iceberg.dir (docs/mobilome/optional-layers.md)"
+  - match: "URLError|unable to resolve host address|Could not resolve host|Temporary failure in name resolution|Name or service not known|Connection refused|Connection timed out|Max retries exceeded"
+    where: rule_log
+    cause: "A download could not reach its server"
+    fix: "Check that this computer reaches the internet (behind a proxy, https_proxy must be set), then resume: finished steps are kept"
+  - match: "No space left on device"
+    where: rule_log
+    cause: "A disk is full: the one of the output folder, or the one of the temporary folder"
+    fix: "Ask the user to make room, or set directories.tmp_dir to a folder on a disk with space, then resume"
+  - match: "No space left on device"
+    where: console
+    cause: "A disk is full: the one of the output folder, of the temporary folder or of the conda environments"
+    fix: "Ask the user to make room, or set directories.tmp_dir to a folder on a disk with space, then resume"
+  - match: "AF_UNIX path too long"
+    where: rule_log
+    cause: "The temporary folder has more than 75 bytes, and was given with --default-resources tmpdir=, which BacFlux does not check"
+    fix: "Leave that option out and set directories.tmp_dir to a short folder, then resume"
+  - match: "markers.bin not found in the folder"
+    where: rule_log
+    cause: "The GTDB-Tk database is incomplete: its skani sketch is missing"
+    fix: "Get GTDB R232 again with the get-databases skill, then resume"
+  - match: "No valid AMRFinder database is found|Database requires software version at least|Software requires database version at least"
+    where: rule_log
+    cause: "The AMRFinderPlus database inside the Bakta database is missing, or does not fit the installed AMRFinderPlus"
+    fix: "The user refreshes it with amrfinder_update (docs/getting-started/databases.md, Bakta); BacFlux never writes to that folder. Then resume"
+  - match: "cannot read an input file|unexpected end of file|not in gzip format|invalid compressed data"
+    where: rule_log
+    cause: "A compressed file is damaged or was cut short: a read file or, in a download rule, the archive it fetched"
+    fix: "For a read file, compare its size or checksum with the source and copy it again. Then resume; a download starts again by itself"
+  - match: "No disjointigs were assembled"
+    where: rule_log
+    cause: "Flye found nothing to assemble: too few long reads, or too short ones, are left after filtering"
+    fix: "Look at the read numbers in 01.reads/<sample>/ont/filt_qc and at parameters.<mode>.long_read_qc; the sample may need more sequencing"
+  - match: "std::bad_alloc|Cannot allocate memory|MemoryError|OutOfMemoryError"
+    where: rule_log
+    cause: "A tool ran out of memory"
+    fix: "Lower resources.threads (GTDB-Tk and CheckM take more memory with more threads), or use a computer with at least 64 GB, then resume"
+  - match: "\\bKilled\\b"
+    where: console
+    cause: "The system ended a program, most likely because the memory was full"
+    fix: "Lower resources.threads (GTDB-Tk and CheckM take more memory with more threads), or use a computer with at least 64 GB, then resume"
+  - match: "Could not create conda environment"
+    where: console
+    cause: "A conda environment could not be built, usually because of the network or a full disk"
+    fix: "Read the lines after this one in the console, remove the cause, then resume"
+  - match: "Directory cannot be locked"
+    where: console
+    cause: "Another Snakemake run, or one that was killed, holds the launch folder"
+    fix: "Make sure that no run is going. Then launch.py --resume clears the lock"
+
+# Lines that look like problems and are not: the step they come from went on.
+benign:
+  - "^\\[BacFlux\\] NOTE "
+  - "^NOTE:"
