@@ -22,16 +22,15 @@
 # configuration checks, the rule-file guards and the helper scripts behave as
 # their tests expect. It does not say that a genome went through the workflow.
 #
-# Six tests are reported as skipped, by design, because the runner lacks what
+# Five tests are reported as skipped, by design, because the runner lacks what
 # each one needs (docs/getting-started/installation.md, section 4, lists them):
 # three need real GTDB data (the release's taxonomy table, or the GTDB-Tk
 # summary table of a real run), named by BACFLUX_TEST_* environment variables;
 # one needs the MultiQC version BacFlux installs for its report, named by
-# BACFLUX_TEST_MULTIQC; one writes a real .xlsx workbook with XlsxWriter,
+# BACFLUX_TEST_MULTIQC; and one writes a real .xlsx workbook with XlsxWriter,
 # which is in the workbook rules' own environment (workflow/envs/report.yaml)
-# but comes with neither of the two packages installed below; and one, in
-# tools/tests/, needs the git history of the template the assistant's scripts
-# are copied from. This workflow sets none of those variables.
+# but comes with neither of the two packages installed below. This workflow
+# sets none of those variables.
 
 name: tests
 
@@ -85,7 +84,7 @@ jobs:
         run: conda install -y -n snakemake -c conda-forge pytest
 
       # The documented command, with -ra in place of -q: at the end, pytest lists
-      # every test that did not pass and why, so the six skipped tests are named
+      # every test that did not pass and why, so the five skipped tests are named
       # in the log rather than only counted.
       - name: Run the test suite
         run: |

@@ -2,7 +2,7 @@
 # the points where BacFlux stops on purpose, the known failures and the lines that only look like errors.
 # When a rule, an output, a log or a message changes in the workflow, change it here too:
 # tools/tests/test_bacflux_monitor.py fails when a rule or a BacFlux text below is no longer in the code.
-template_version: "0.2.0"
+template_version: "0.2.1"
 workflow: bacflux
 outcome_file: logs/run_outcome.tsv    # BacFlux adds one row when a run ends: success, failure or stopped
 cleanup_scripts: [clean_workdir.sh]   # in workflow/scripts/, with a wrapper of the same name in miscellaneous/

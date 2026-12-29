@@ -1,4 +1,4 @@
-# bioflux-agent-template 0.2.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 import json
 from pathlib import Path
 
@@ -9,7 +9,7 @@ import yaml
 FIXTURES = Path(__file__).parent / "fixtures"
 
 MONITOR = yaml.safe_load(r'''
-template_version: "0.2.0"
+template_version: "0.2.1"
 workflow: toy
 outcome_file: logs/run_outcome.tsv
 launch: {output_dir_key: out, snakefile: Snakefile, cores_key: null, sdm: conda,
@@ -603,16 +603,8 @@ def test_load_monitor_rejects_bad_run_files(tmp_path, bad):
         status.load_monitor(path)
 
 
-def test_a_filled_0_1_0_monitor_still_loads(tmp_path):
-    import subprocess
-    try:
-        old = subprocess.run(["git", "show", "0855387:templates/workflow-agent/tools/monitor.yaml.example"],
-                             check=True, capture_output=True, text=True, cwd=Path(__file__).parent).stdout
-    except (OSError, subprocess.CalledProcessError):
-        pytest.skip("git or commit 0855387 is not available")
-    path = tmp_path / "m.yaml"
-    path.write_text(old)
-    loaded = status.load_monitor(path)
+def test_a_filled_0_1_0_monitor_still_loads():
+    loaded = status.load_monitor(Path(__file__).parent / "fixtures" / "monitor_0_1_0.yaml")
     assert loaded["cleanup_scripts"] is None and loaded["run_files"] is None
 
 
@@ -884,3 +876,8 @@ def test_the_launch_dir_check_reports_a_live_run(tmp_path, monkeypatch, capsys):
     assert status.main(command) == 0
     text = capsys.readouterr().out
     assert text.startswith("toy run: running\n") and "live Snakemake process in the launch folder: PID 4242" in text
+
+
+def test_without_a_config_the_conditional_stages_are_named():
+    _, notes = status.applicable_stages(_conditional(SHOTGUN), None)
+    assert "shotgun step" in notes[-1] and "first step" not in notes[-1]
