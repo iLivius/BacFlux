@@ -120,6 +120,9 @@ def test_code_txt_when_git_says_nothing(tmp_path, monkeypatch, why):
         subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     if why == "git refuses":  # as in a clone that belongs to another user
         monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+        # A safe.directory = * in git's settings, as on GitHub's runners, would make git trust every folder.
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     else:
         monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     assert launch._code_text(tmp_path) == (
@@ -1681,7 +1684,8 @@ def test_command_run_has_no_snakemake_parts(command_toy, config_dir, capsys):
     assert info["output_dir"] == str(repo.resolve() / "results")  # resolved, not as written in the config
     assert info["cores"] is None and info["conda_prefix"] is None and info["tmpdir"] == "/data/tmp"
     assert "export TMPDIR=/data/tmp" in (record / "run.sh").read_text()
-    assert "snakemake" not in (record / "code.txt").read_text()
+    # Lines, not the whole text: the conda environment named there may be called snakemake.
+    assert not [line for line in (record / "code.txt").read_text().splitlines() if line.startswith("snakemake")]
     row = registry_row(config_dir)
     assert row["output_dir"] == str(repo.resolve() / "results") and row["conda_prefix"] == ""
     assert row["record"] == str(record) and row["screen_session"] == started[0][0]
