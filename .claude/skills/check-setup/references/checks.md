@@ -6,9 +6,9 @@ Each check gives PASS, WARN or FAIL. The names below are those in the report. Fi
 
 | Check | What it tests | WARN or FAIL when | Fix |
 |---|---|---|---|
-| `machine facts`, `protected roots`, `input folder ...` | the folders the guard keeps read-only | WARN: none recorded, or an input folder is not among them | steps 5 and 6 of the skill |
+| `machine facts`, `protected roots`, `input folder ...`, `database folder ...` | the folders the guard keeps read-only | WARN: none recorded; an entry that does not exist or that the guard cannot use; an input or database folder of the config that is not under one of them, or does not exist | steps 5 and 6 of the skill |
 | `conda_prefix` | whether a folder for the conda environments is recorded | WARN: none; they are then built in `.snakemake/conda/`, about 10 minutes for all of them | step 7 of the skill |
-| `repository root` | the session runs in the repository | WARN: it runs elsewhere, and relative paths would point to the wrong place | start Claude Code in the repository |
+| `repository root` | the session runs in the repository's top folder | WARN: it runs elsewhere. Relative paths then point to the wrong place, and in a subfolder the guard is off | start Claude Code in the repository's top folder |
 | `snakemake` | version 9.14.6 or newer | FAIL: older, or not found | activate the launcher environment (`docs/getting-started/installation.md`) |
 | `screen` | the program that keeps a run going after the terminal closes | FAIL: not found | ask the administrator to install it |
 | `memory` | total memory of the computer | FAIL below 55 GB, which GTDB-Tk takes in every mode; WARN below 60 GB | a computer with at least 64 GB |
@@ -23,7 +23,7 @@ The 20 GB and 10 GB are estimates: the manual says that the working space of a r
 
 | Check | FAIL when | Fix |
 |---|---|---|
-| `Bakta database`, `BLAST database`, `eggNOG database`, `GTDB-Tk database`, `Platon database` | the key is empty, the folder is missing, or a file that a complete copy holds is not there | another path, often one level deeper or higher; or get the database again |
+| `Bakta database`, `BLAST database`, `eggNOG database`, `GTDB-Tk database`, `Platon database` | the key is empty, the folder is missing, or a file that a complete copy holds is not there. WARN: such a file is empty, as a cut-off download or a full disk leaves it | another path, often one level deeper or higher; or get the database again |
 | `BLAST volumes` | a volume that `core_nt.nal` lists has no `.nsq` file, or the folder holds no database with the name in `parameters.nt_version` | run `update_blastdb.pl` in that folder again; it fetches what is missing |
 | `databases BacFlux fetches` | never; it lists what this run will download into the output folder, with sizes | none needed; the user's own copy can replace each (`get-databases`) |
 

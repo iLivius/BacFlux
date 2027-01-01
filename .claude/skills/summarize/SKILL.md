@@ -12,7 +12,7 @@ description: "Summarizes BacFlux results and answers questions about them from t
 
 ## Steps
 
-1. Find the output folder, and the run record if there is one. Run the `monitor` skill's status check first. If the run did not finish, say so before you summarize.
+1. Find the output folder, and the run record if there is one. Run the `monitor` skill's status check first. If the run did not finish, say so before you summarize. Also say so when another run may be going in the output folder (`cannot_see` names it; step 5 of the `monitor` skill says which entries count), or when another run wrote the outcome table's last row: the files may then be changing, or belong to that run.
 2. Read the files listed under "Files to read first". Read tables, logs and reports only. Never read sequence files.
 3. For each stage, decide whether it ran and finished. Use the config and the status output. A stage that was switched off, did not finish or ran degraded is "not analysed".
 4. Answer the question. For every statement, name the file and the columns it comes from.

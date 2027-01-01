@@ -54,6 +54,12 @@ def test_the_config_keys_exist_in_the_template_config():
         assert status._config_value(TEMPLATE_CONFIG, key) is not status._MISSING, key
 
 
+def test_every_database_key_of_the_template_config_is_named():
+    # The preflight says that the guard leaves a database unprotected only when input_dir_keys names its key.
+    databases = {f"directories.{key}" for key in TEMPLATE_CONFIG["directories"] if key.endswith("_db")}
+    assert databases and databases <= set(MONITOR["launch"]["input_dir_keys"])
+
+
 def test_the_clean_up_scripts_are_the_repositorys_own():
     found = {path.name for folder in ("workflow/scripts", "miscellaneous") for path in (REPO / folder).glob("clean*.sh")}
     assert set(MONITOR["cleanup_scripts"]) == found
