@@ -1,9 +1,9 @@
-# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.3.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 """Shared preflight checks and the PASS/WARN/FAIL report.
 
 Each workflow's own preflight.py imports this module. Standard library only.
-Nothing here deletes anything; save_machine_facts is the only writer, and add_protected_roots
-writes through it.
+Nothing here deletes anything; save_machine_facts is the only writer, and the functions that change
+one fact write through it, one at a time: they lock machine.lock (an empty file that stays there).
 
 machine.json, in $BIOFLUX_CONFIG_DIR (default ~/.config/bioflux), holds the machine facts:
 protected_roots (folders the guard keeps read-only: databases, inputs), downloads_dir (the
@@ -12,20 +12,27 @@ environments).
 """
 from __future__ import annotations
 
+import fcntl
 import gzip
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-TEMPLATE_VERSION = "0.2.1"
+TEMPLATE_VERSION = "0.3.0"
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 GB = 1024**3
+REPAIR_MACHINE_JSON = ("ask the user to repair machine.json; do not remove it: it lists the protected folders of all "
+                       "workflows")
+LOCK_WAIT_SECONDS = 10  # for another session that is changing machine.json
 
 
 @dataclass
@@ -95,7 +102,7 @@ def load_machine_facts() -> dict:
     except OSError as exc:
         raise ValueError(f"{path} cannot be read: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError(f"{path} must contain a JSON object")  # noqa: TRY004 (brief requires ValueError)
+        raise ValueError(f"{path} must contain a JSON object")  # noqa: TRY004 (its callers catch only ValueError)
     return data
 
 
@@ -104,7 +111,7 @@ def check_machine_facts() -> tuple[dict, Check | None]:
         return load_machine_facts(), None
     except ValueError as exc:
         return {}, Check("machine facts", FAIL, str(exc),
-                         fix="repair or remove machine.json, then re-run the preflight")
+                         fix=REPAIR_MACHINE_JSON)
 
 
 def save_machine_facts(facts: dict) -> Path:
@@ -124,6 +131,33 @@ def save_machine_facts(facts: dict) -> Path:
     return path
 
 
+@contextmanager
+def _machine_lock() -> Iterator[None]:
+    """Let one session at a time read, change and write machine.json, so that none writes back an old copy.
+    Where the lock file cannot be opened or locked, or another session keeps it for LOCK_WAIT_SECONDS (it may be
+    suspended), the change goes on without it."""
+    handle = None
+    try:
+        config_dir().mkdir(parents=True, exist_ok=True)
+        handle = os.open(config_dir() / "machine.lock", os.O_RDWR | os.O_CREAT, 0o666)
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.2)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if handle is not None:
+            os.close(handle)
+
+
 def dotted_get(config: dict, key: str, default=None):
     node = config
     for part in key.split("."):
@@ -131,6 +165,30 @@ def dotted_get(config: dict, key: str, default=None):
             return default
         node = node[part]
     return node
+
+
+def yaml_problem(exc: Exception) -> str:
+    """What is wrong with a YAML file, and where, without its text. str() of a YAML error quotes the line it
+    stops at, and a run config can hold a token there."""
+    def hide(match: re.Match) -> str:  # names from the file; single characters and <token kinds> say what is wrong
+        return match[0] if re.fullmatch(r"\\?.|<[^<>]*>", match[0][1:-1]) else "'...'"
+
+    parts = []
+    for what in ("context", "problem"):
+        text, mark = getattr(exc, what, None), getattr(exc, f"{what}_mark", None)
+        if text:
+            place = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+            parts.append(re.sub(r"'[^']*'|\"[^\"]*\"", hide, text) + place)
+    return ": ".join(parts) or str(exc)
+
+
+def resolve_output_dir(value, repo: Path) -> Path:
+    """The output folder a command engine's run config names, as an absolute path with symbolic links resolved:
+    None or "" is the repository, a leading ~ is expanded and a relative path is joined to the repository.
+    Raises ValueError for a value that is not text."""
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"must be a folder path (text), not {value!r}")
+    return Path(os.path.realpath(os.path.join(repo, os.path.expanduser(value or ""))))
 
 
 def _absolute(path: str) -> str:
@@ -155,28 +213,54 @@ def _holds_repo(folder: str, repo: str | Path | None) -> bool:
 
 
 def check_protected_roots(facts: dict, repo: str | Path | None = None) -> Check:
-    """WARN when the guard protects no database or input folder (no machine.json, or no usable
-    protected_roots in it), or, given the repository, when a protected root is the repository or
-    contains it (the guard then blocks every edit in it); PASS with the number of protected
-    folders otherwise."""
+    """PASS with the folders the guard keeps read-only. WARN when it protects no database or input folder (no
+    machine.json, no usable protected_roots in it, or one that is no list), when it cannot use an entry (no text,
+    or no absolute path after ~ and $VAR), when a protected root does not exist, or, given the repository, when a protected
+    root is the repository or contains it (the guard then blocks every edit in it)."""
+    entries = facts.get("protected_roots", [])
+    unusable = [entry for entry in (entries if isinstance(entries, list) else [])
+                if not _guarded_roots({"protected_roots": [entry]})]
     roots = _guarded_roots(facts)
     held = [root for root in roots if _holds_repo(root, repo)]
+    missing = [root for root in roots if _is_missing(root)]
+    kept = [root for root in roots if root not in missing]
+    keeps = f"the guard keeps {len(kept)} folder(s) read-only: {', '.join(kept)}"
+    none = "the guard protects no database or input folder until protected_roots lists them"
+    setup = ("run the check-setup skill: it shows the database and input folders and adds them after "
+             "the user agrees")
+    problems, fixes = [], []
     if held:
         entry = "that entry" if len(held) == 1 else "those entries"
         call = f"remove_protected_roots({held!r})"
-        return Check("protected roots", WARN,
-                     "; ".join(f"the protected root {root} is or contains the repository {_absolute(str(repo))}"
-                               for root in held) + ", so the guard blocks every edit in the repository",
-                     fix=f"show the user {entry}, and after their yes remove {entry} from protected_roots with "
-                         f"preflight_lib.{call}, as the check-setup skill shows")
-    if roots:
-        return Check("protected roots", PASS, f"the guard keeps {len(roots)} folder(s) read-only")
-    path = config_dir() / "machine.json"
-    where = f"{path} lists no protected_roots" if path.exists() else f"there is no {path}"
-    return Check("protected roots", WARN,
-                 f"{where}, so the guard protects no database or input folder until protected_roots lists them",
-                 fix="run the check-setup skill: it shows the database and input folders and adds them after "
-                     "the user agrees")
+        problems.append("; ".join(f"the protected root {root} is or contains the repository {_absolute(str(repo))}"
+                                  for root in held) + ", so the guard blocks every edit in the repository")
+        fixes.append(f"show the user {entry}, and after their yes remove {entry} from protected_roots with "
+                     f"preflight_lib.{call}, as the check-setup skill shows")
+    if unusable:
+        named = ", ".join(map(repr, unusable))
+        problems.append(f"the guard cannot use {named} in protected_roots: an entry must be the full path of a "
+                        "folder, as text")
+        fixes.append(f"ask the user which folder is meant by {named}: they write its full path in machine.json")
+    if missing:
+        named = ", ".join(missing)
+        problems.append(f"{named} in protected_roots does not exist, so nothing is protected there")
+        fixes.append(f"connect the disk that {named} is on. If the path is wrong or the folder is gone for good, "
+                     f"remove the entry after the user's yes with preflight_lib.remove_protected_roots({missing!r}), "
+                     "as the check-setup skill shows, and add the right folder")
+    if not problems and kept:
+        return Check("protected roots", PASS, keeps)
+    if unusable or missing:
+        problems.append(keeps if kept else none)
+    if not isinstance(entries, list):
+        problems.append(f"protected_roots in {config_dir() / 'machine.json'} is not a list, so {none}")
+        fixes.append(REPAIR_MACHINE_JSON)
+    elif not roots:
+        if not unusable:
+            path = config_dir() / "machine.json"
+            where = f"{path} lists no protected_roots" if path.exists() else f"there is no {path}"
+            problems.append(f"{where}, so {none}")
+        fixes.append(setup)
+    return Check("protected roots", WARN, "; ".join(problems), fix="; ".join(fixes))
 
 
 def add_protected_roots(paths: list[str], repo: str | Path | None = None) -> Path:
@@ -188,25 +272,26 @@ def add_protected_roots(paths: list[str], repo: str | Path | None = None) -> Pat
     nothing, for an empty path, a path that is the repository or contains it (given repo), a
     malformed machine.json, or a protected_roots that is not a list.
     """
-    facts = load_machine_facts()
-    entries = facts.get("protected_roots", [])
-    if not isinstance(entries, list):  # a bad file, like the ValueErrors of load_machine_facts
-        raise ValueError(f"protected_roots in {config_dir() / 'machine.json'} is not a list; "  # noqa: TRY004
-                         "ask the user to repair it")
-    seen = {_absolute(entry) for entry in entries if isinstance(entry, str) and entry.strip()}
-    for path in paths:
-        if not str(path).strip():
-            raise ValueError("an empty path cannot be a protected root")
-        absolute = _absolute(str(path))
-        if _holds_repo(absolute, repo):
-            raise ValueError(f"{absolute} is or contains the repository {_absolute(str(repo))}: protecting that "
-                             "folder would make the guard block every edit in the repository. Name the data "
-                             "folder itself")
-        if absolute not in seen:
-            entries.append(absolute)
-            seen.add(absolute)
-    facts["protected_roots"] = entries
-    return save_machine_facts(facts)
+    with _machine_lock():
+        facts = load_machine_facts()
+        entries = facts.get("protected_roots", [])
+        if not isinstance(entries, list):  # a bad file, like the ValueErrors of load_machine_facts
+            raise ValueError(f"protected_roots in {config_dir() / 'machine.json'} is not a list; "  # noqa: TRY004
+                             "ask the user to repair it")
+        seen = {_absolute(entry) for entry in entries if isinstance(entry, str) and entry.strip()}
+        for path in paths:
+            if not str(path).strip():
+                raise ValueError("an empty path cannot be a protected root")
+            absolute = _absolute(str(path))
+            if _holds_repo(absolute, repo):
+                raise ValueError(f"{absolute} is or contains the repository {_absolute(str(repo))}: protecting that "
+                                 "folder would make the guard block every edit in the repository. Name the data "
+                                 "folder itself")
+            if absolute not in seen:
+                entries.append(absolute)
+                seen.add(absolute)
+        facts["protected_roots"] = entries
+        return save_machine_facts(facts)
 
 
 def remove_protected_roots(paths: list[str]) -> Path:
@@ -216,16 +301,17 @@ def remove_protected_roots(paths: list[str]) -> Path:
     is ignored, and every other key is kept. Returns machine.json's path. Raises ValueError, and
     writes nothing, for a malformed machine.json or a protected_roots that is not a list.
     """
-    facts = load_machine_facts()
-    entries = facts.get("protected_roots", [])
-    if not isinstance(entries, list):
-        raise ValueError(f"protected_roots in {config_dir() / 'machine.json'} is not a list; "  # noqa: TRY004
-                         "ask the user to repair it")
-    drop = {_absolute(str(path)) for path in paths if str(path).strip()}
-    kept = [entry for entry in entries if not (isinstance(entry, str) and entry.strip() and _absolute(entry) in drop)]
-    if "protected_roots" in facts:
-        facts["protected_roots"] = kept
-    return save_machine_facts(facts)
+    with _machine_lock():
+        facts = load_machine_facts()
+        entries = facts.get("protected_roots", [])
+        if not isinstance(entries, list):
+            raise ValueError(f"protected_roots in {config_dir() / 'machine.json'} is not a list; "  # noqa: TRY004
+                             "ask the user to repair it")
+        drop = {_absolute(str(path)) for path in paths if str(path).strip()}
+        kept = [entry for entry in entries if not (isinstance(entry, str) and entry.strip() and _absolute(entry) in drop)]
+        if "protected_roots" in facts:
+            facts["protected_roots"] = kept
+        return save_machine_facts(facts)
 
 
 MACHINE_PATH_KEYS = ("conda_prefix", "tmpdir", "downloads_dir")
@@ -247,9 +333,10 @@ def set_machine_facts(updates: dict[str, str]) -> Path:
         if not os.path.isabs(expanded):
             raise ValueError(f"{key}: {value} is not an absolute path; ask the user for the full folder")
         clean[key] = os.path.normpath(expanded)
-    facts = load_machine_facts()
-    facts.update(clean)
-    return save_machine_facts(facts)
+    with _machine_lock():
+        facts = load_machine_facts()
+        facts.update(clean)
+        return save_machine_facts(facts)
 
 
 def check_conda_prefix(facts: dict, sdm: str | None) -> Check | None:
@@ -274,32 +361,77 @@ def _under(path: str, roots: list[str]) -> str | None:
     return None
 
 
+def _is_missing(path: str) -> bool:
+    """Whether nothing exists at path. False when that cannot be seen: no permission, or a disk that does not answer."""
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+# A config key that names a database, by the words in it: bakta_db, refdb_root, or a path in a section called database.
+DATABASE_KEY = re.compile(r"db(?![a-z])|database", re.IGNORECASE)
+
+
+def _input_check(keys: list[str], folder: str, files: list[str], roots: list[str], base: Path) -> Check:
+    """The Check for an input or database folder. files is empty when a key names the folder itself, else one file per key."""
+    kind = "database" if all(DATABASE_KEY.search(key) for key in keys) else "input"
+    covered = [_under(path, roots) for path in files or [folder]]
+    if files and None not in covered:
+        named = ", ".join(keys)
+        return Check(f"{kind} folder {named}", PASS, f"the {kind} files in {folder} ({named}) are under the "
+                                                     f"protected root {', '.join(dict.fromkeys(covered))}")
+    if files:  # a file can be protected by itself, or lie elsewhere behind a link: name only the others
+        keys = [key for key, root in zip(keys, covered, strict=True) if root is None]
+    named = ", ".join(keys)
+    name = f"{kind} folder {named}"
+    if _holds_repo(folder, base):
+        return Check(name, WARN,
+                     f"the repository {_absolute(str(base))} lies in the {kind} folder {folder}, so the "
+                     "guard cannot keep that folder read-only: it would block every edit in the repository",
+                     fix=f"keep the {kind} files in a folder of their own outside the repository, and set "
+                         f"{named} to {'the files there' if files else 'it'}")
+    if not files and covered[0] is not None:
+        return Check(name, PASS, f"{folder} is under the protected root {covered[0]}")
+    if not files and _is_missing(folder):
+        return Check(name, WARN, f"{folder} does not exist, so there is nothing to protect yet",
+                     fix=f"correct {named} in the run config, connect the disk it is on, or get the database with the "
+                         "get-databases skill" if kind == "database" else
+                         f"correct {named} in the run config, or connect the disk it is on")
+    what = f"the folder {folder} (it holds {named})" if files else folder
+    return Check(name, WARN, f"{what} is not under a protected root, so the guard does not keep it read-only",
+                 fix=f"after the user agrees, add it with preflight_lib.add_protected_roots(['{folder}'])")
+
+
 def check_inputs_protected(config: dict, keys: list[str], facts: dict, base: Path) -> list[Check]:
-    """One Check per input folder named by the dotted config keys: WARN when it is not under a
-    protected root, PASS when it is. A relative folder resolves against base (the repository);
-    a missing key, or one whose value is not text, gives no check. When the repository lies in
-    an input folder, that folder gets one WARN that says so, which does not suggest protecting it."""
+    """One Check per input or database folder that the dotted config keys name (a key such as bakta_db is
+    called a database folder in its Check, any other an input folder): WARN when it is not under a protected
+    root, PASS when it is. For keys that name existing files it is the folder that holds them, with one Check
+    for all its files. A relative path resolves against base (the repository); a missing key, or one whose
+    value is not text, gives no check. A path that does not exist is not offered for protected_roots: its WARN
+    says so. When the repository lies in an input folder, that folder gets one WARN
+    that says so, which does not suggest protecting it."""
     roots = _guarded_roots(facts)
-    checks = []
+    folders: list[tuple[list[str], str, list[str]]] = []  # (the keys, the folder, the files the keys name)
+    holders: dict[str, tuple[list[str], str, list[str]]] = {}
     for key in keys:
         value = dotted_get(config, key)
         if not isinstance(value, str) or not value.strip():
             continue
-        folder = os.path.normpath(os.path.join(base, os.path.expandvars(os.path.expanduser(value))))
-        root = _under(folder, roots)
-        if _holds_repo(folder, base):
-            checks.append(Check(f"input folder {key}", WARN,
-                                f"the repository {_absolute(str(base))} lies in the input folder {folder}, so the "
-                                "guard cannot keep that folder read-only: it would block every edit in the repository",
-                                fix=f"keep the input files in a folder of their own outside the repository, and set "
-                                    f"{key} to it"))
-        elif root is not None:
-            checks.append(Check(f"input folder {key}", PASS, f"{folder} is under the protected root {root}"))
-        else:
-            checks.append(Check(f"input folder {key}", WARN,
-                                f"{folder} is not under a protected root, so the guard does not keep it read-only",
-                                fix=f"after the user agrees, add it with preflight_lib.add_protected_roots(['{folder}'])"))
-    return checks
+        path = os.path.normpath(os.path.join(base, os.path.expandvars(os.path.expanduser(value))))
+        if not os.path.isfile(path):
+            folders.append(([key], path, []))
+            continue
+        parent = os.path.dirname(path)
+        if parent not in holders:
+            holders[parent] = ([], parent, [])
+            folders.append(holders[parent])
+        holders[parent][0].append(key)
+        holders[parent][2].append(path)
+    return [_input_check(*folder, roots, base) for folder in folders]
 
 
 # ------------------------------------------------------------------- checks
@@ -309,6 +441,25 @@ def _nearest_existing(path: Path) -> Path:
     while not path.exists() and path != path.parent:
         path = path.parent
     return path
+
+
+def folder_problem(path: Path) -> str | None:
+    """Why this user cannot make or fill a folder at path, None when nothing is in the way: the nearest thing
+    on the way to it that exists must be a folder this user may write to and enter."""
+    nearest = None
+    while nearest is None:
+        try:
+            nearest = _nearest_existing(path)
+        except PermissionError:  # a folder above path may not be entered: it lies further up
+            path = Path(path).parent
+        except OSError as exc:
+            return (f"{path} cannot be reached ({exc.strerror}); if it is on a network disk, check that the disk "
+                    "is connected")
+    if not nearest.is_dir():
+        return f"{nearest} is not a folder"
+    if not os.access(nearest, os.W_OK | os.X_OK):
+        return f"you may not write to {nearest} or enter it"
+    return None
 
 
 def check_free_space(path: Path, need_gb: float, name: str) -> Check:
@@ -388,9 +539,11 @@ def check_command(name: str, why: str) -> Check:
 
 
 def _snakemake_version() -> str | None:
+    """The version of the Snakemake that a run uses: launch.py starts it with this same Python, whatever
+    snakemake is on the PATH."""
     try:
-        out = subprocess.run(["snakemake", "--version"], capture_output=True, text=True,
-                             timeout=60, check=True)
+        out = subprocess.run([sys.executable, "-m", "snakemake", "--version"], capture_output=True,
+                             text=True, timeout=60, check=True)
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.strip() or None
@@ -403,23 +556,83 @@ def _version_tuple(text: str) -> tuple[int, ...]:
 def check_snakemake(min_version: str) -> Check:
     version = _snakemake_version()
     if version is None:
-        return Check("snakemake", FAIL, "snakemake not found or not runnable",
-                     fix="activate the workflow's conda environment")
+        return Check("snakemake", FAIL, f"the Python in use, {sys.executable}, cannot run Snakemake, and a run "
+                                         "would start with this Python",
+                     fix="activate the workflow's conda environment, and start with its python")
     if _version_tuple(version) < _version_tuple(min_version):
         return Check("snakemake", FAIL, f"version {version} is below the minimum {min_version}",
                      fix="update Snakemake in the workflow's conda environment")
     return Check("snakemake", PASS, f"version {version} (minimum {min_version})")
 
 
+def _conda_listing() -> tuple[dict[str, str], list[str]] | None:
+    """What conda lists, as ({name: folder} of the environments it knows by name, the folders of all of them);
+    None when conda cannot be asked. conda names base and the environments in its envs folders."""
+    try:
+        out = subprocess.run([os.environ.get("CONDA_EXE") or "conda", "info", "--json"], capture_output=True,
+                             text=True, timeout=60, check=True)
+        info = json.loads(out.stdout)
+        names = {os.path.basename(env): env for env in info["envs"] if os.path.dirname(env) in info["envs_dirs"]}
+        names["base"] = info["root_prefix"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return None
+    return names, info["envs"]
+
+
+def check_conda_env(name_or_path: str, why: str) -> Check:
+    """A conda environment the workflow needs exists. A value holding / is a folder, which must be an
+    environment (a leading ~ is expanded); any other value is a name, which conda must list. WARN when
+    conda cannot be asked, and when only the folder of a listed environment has that name: conda does not
+    know it so (one made with -p outside its envs folders), but tools such as reticulate find it. The value
+    usually comes from a run config, so it can also be missing or a number: FAIL."""
+    label = "conda environment"
+    if not isinstance(name_or_path, str) or not name_or_path.strip():
+        return Check(label, FAIL, f"no environment is named: {name_or_path!r} ({why})",
+                     fix="give the environment's name or its full folder, as text")
+    if "/" in name_or_path:
+        folder = os.path.expanduser(name_or_path)
+        if os.path.isdir(os.path.join(folder, "conda-meta")):
+            return Check(label, PASS, f"{folder} is a conda environment")
+        problem = ("is not a conda environment (it has no conda-meta folder)" if os.path.isdir(folder)
+                   else "does not exist")
+        return Check(label, FAIL, f"{folder} {problem} ({why})",
+                     fix="create the environment there, or name an existing one")
+    listing = _conda_listing()
+    if listing is None:
+        return Check(label, WARN, f"conda cannot be asked whether the environment {name_or_path} exists ({why})",
+                     fix="make conda runnable here, or give the environment's full folder instead of its name")
+    names, folders = listing
+    if name_or_path in names:
+        return Check(label, PASS, f"{name_or_path} found at {names[name_or_path]}")
+    namesakes = [folder for folder in folders if os.path.basename(folder) == name_or_path]
+    if namesakes:
+        return Check(label, WARN, f"conda knows no environment by the name {name_or_path}, only by folder: "
+                                  f"{', '.join(namesakes)} ({why})",
+                     fix="give the environment's full folder instead of its name")
+    return Check(label, FAIL, f"conda lists no environment named {name_or_path} ({why})",
+                 fix="create it or name an existing one; one outside conda's envs folders is named by its full folder")
+
+
 def check_repo_root(repo_root: Path) -> Check:
     cwd = Path.cwd().resolve()
     if cwd != Path(repo_root).resolve():
         return Check("repository root", WARN, f"current folder is {cwd}, not {repo_root}",
-                     fix="start Claude Code inside the repository, or the skills do not load")
+                     fix="start Claude Code in the repository's top folder: in a subfolder the skills load, but the "
+                         "guard does not")
     return Check("repository root", PASS, f"running inside {repo_root}")
 
 
+def _is_filled(path: Path) -> bool | None:
+    """Whether path is a folder or a file that holds something; None when it cannot be read, as a dead link."""
+    try:
+        return path.is_dir() or path.stat().st_size > 0
+    except OSError:
+        return None
+
+
 def check_paths_exist(items: list[tuple[str, Path, list[str]]]) -> list[Check]:
+    """One Check per folder: FAIL when it, or something for one of its markers (names or patterns), is not
+    there, and WARN when only files of 0 bytes are there for a marker, as a cut-off download leaves them."""
     checks = []
     for label, folder, markers in items:
         folder = Path(folder)
@@ -427,10 +640,21 @@ def check_paths_exist(items: list[tuple[str, Path, list[str]]]) -> list[Check]:
             checks.append(Check(label, FAIL, f"{folder} does not exist",
                                 fix=f"set the {label} location or install it"))
             continue
-        missing = next((m for m in markers if not any(folder.glob(m))), None)
-        if missing is not None:
-            checks.append(Check(label, FAIL, f"{folder} lacks {missing}",
+        missing, empty = [], []
+        for marker in markers:
+            seen = set()
+            for match in folder.glob(marker):
+                seen.add(_is_filled(match))
+                if True in seen:
+                    break
+            if True not in seen:
+                (empty if False in seen else missing).append(marker)
+        if missing:
+            checks.append(Check(label, FAIL, f"{folder} lacks {missing[0]}",
                                 fix=f"the {label} folder looks incomplete; re-install it"))
+        elif empty:
+            checks.append(Check(label, WARN, f"{folder}: {', '.join(empty)} {'is' if len(empty) == 1 else 'are'} empty",
+                                fix="the download may have been cut off, or the disk was full: check it or re-install"))
         else:
             checks.append(Check(label, PASS, f"{folder} looks complete"))
     return checks

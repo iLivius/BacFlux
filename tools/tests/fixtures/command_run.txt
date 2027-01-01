@@ -1,0 +1,26 @@
+### bioflux attempt 1 started 2026-12-30 09:00:00
+Running full pipeline for taxonomic level 'genus' (1/2).
+== Step 05_import_data started
+Read a made-up table of 12 samples and 30 taxa.
+== Step 05_import_data finished (4.1 sec)
+== Step 10_prepare_modeling_inputs started
+== Step 10_prepare_modeling_inputs finished (2.7 sec)
+== Step 11_feature_selection started
+== Step 11_feature_selection finished (1.9 min)
+== Step 13_train_models started
+== Step 13_train_models finished (12.4 min)
+== Step 14_benchmark started
+== Step 14_benchmark finished (48.0 sec)
+== Step 19_feature_importance started
+== Step 19_feature_importance finished (33.5 sec)
+Running full pipeline for taxonomic level 'species' (2/2).
+== Step 05_import_data started
+== Step 05_import_data finished (3.8 sec)
+== Step 10_prepare_modeling_inputs started
+== Step 10_prepare_modeling_inputs finished (2.9 sec)
+== Step 11_feature_selection started
+== Step 11_feature_selection finished (2.2 min)
+== Step 13_train_models started
+== Step 13_train_models failed (7.6 sec)
+Step 13_train_models failed: a made-up error for the tests
+Its output is in out/toy_species_saved_learners/report_parts/13_train_models/output.txt
