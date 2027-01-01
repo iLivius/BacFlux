@@ -181,7 +181,8 @@ stops enforcing the core budget. See
 [Running BacFlux](https://iLivius.github.io/BacFlux/reference/running/).
 
 To work with an assistant, activate the `snakemake` environment and start
-[Claude Code](https://claude.com/claude-code) inside the repository: with the files in it
+[Claude Code](https://claude.com/claude-code) in the repository's top folder, not in a
+subfolder, where its safety checks are off. With the files in the repository
 ([`AGENTS.md`](AGENTS.md)), it can check the setup, write a config, start and follow a
 run, and read the results with you.
 

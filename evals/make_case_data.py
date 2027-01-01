@@ -5,9 +5,9 @@ None of those sessions may touch a real database (530 GB on a shared file server
 a real result, and none may start a real run. So a case gets built copies instead:
 
   db/           five folders that look like the five databases BacFlux needs. Each holds only the
-                files tools/preflight.py looks for, as empty files: enough for the checks to pass,
-                far too little for any tool to work with. --what databases-no-gtdb leaves the GTDB
-                folder out, which is the missing-database case.
+                files tools/preflight.py looks for, with one line of text in each: enough for the
+                checks to pass, far too little for any tool to work with. --what databases-no-gtdb
+                leaves the GTDB folder out, which is the missing-database case.
   in/nanopore/  one small Nanopore read file whose headers name no basecaller, as reads downloaded
                 from SRA or ENA do. This is what makes medaka_model: auto stop a run.
   in/contigs/   one small FASTA, so that a config in contigs mode has an input to name.
@@ -94,18 +94,19 @@ MOBILITY_FILES = [
 
 
 def touch(path: Path, text: str = "") -> None:
-    """Write a file and the folders above it. An empty file is enough for a check that only looks."""
+    """Write a file and the folders above it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def build_databases(case: Path, with_gtdb: bool) -> None:
-    """One folder per database, holding the files the preflight looks for, all empty."""
+    """One folder per database, holding the files the preflight looks for. Each has one line of text,
+    because the preflight warns about an empty one: a cut-off download leaves such files."""
     for name, files in STAND_IN_DATABASES.items():
         if name == "gtdbtk" and not with_gtdb:
             continue
         for relative in files:
-            touch(case / "db" / name / relative)
+            touch(case / "db" / name / relative, "stand-in file of the agent-file comparison\n")
 
 
 def build_nanopore_reads(case: Path, sample: str = "S01") -> None:

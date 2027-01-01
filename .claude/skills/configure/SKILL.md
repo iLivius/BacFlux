@@ -13,7 +13,17 @@ allowed-tools: Bash(snakemake -n *), Bash(python tools/status.py *)
 
 ## Steps
 
-1. The template config is `config/config.yaml`. A new config is always made from it. Never write one from scratch.
+1. The template config is `config/config.yaml`. The config of a new run is always made from it. Never write one from scratch.
+
+   **For a resume (a stopped or failed run is to go on with a changed setting), never start from the template: the run's own settings would be lost without a word. These points then replace what the steps say:**
+   - Start from the config that the run's last attempt ran with. Run `python tools/status.py --output-dir <output folder> --json`: `record` is the newest run record, and n is the number of entries in `attempts`. The config is `config-attempt-<n>.yaml` in that record, the copy of the last attempt, else `config.yaml`. A copy with a higher number is from a start that failed: do not use it. If `record` is null, or is another run's than the one that is to go on, ask the user for the config that run was started with.
+   - Steps 2 and 3: skip the interview, ask only about the change.
+   - Step 5: show the old and the new value of each changed key. `directories.output_dir`, `mode` and the `input` folders stay as they are. With another output folder the finished work is not found, and the run starts from zero. Another mode or other input files are another run, with an output folder of its own.
+   - Step 6: the new file is a copy of the run's config.
+   - Step 8: add `--rerun-incomplete`, or the dry run ends at the files that the stopped run left unfinished.
+   - Step 9: say which finished steps would run again because of the change.
+   - Step 10: the `run` skill then resumes the run (`--resume`) with the new file and the run's old name. If the user had to give you the config, it is not a resume: the `run` skill starts it with the new file under a new name, with the same output folder and `-- --rerun-incomplete` at the end of the command (step 8 of the `run` skill says when `launch.py` refuses that). Never use `--resume` there: it finds no run, or goes on with the other one. If a refusal over a stale lock offers it, the user clears the lock instead, once no run is going in this repository: `python -m snakemake --unlock -s workflow/Snakefile --configfile <config>`, typed in its top folder.
+
 2. List the input folder (file names only). Infer what the names reveal: the mode, the samples, the read file extension and the pairing. Do not open read files.
 3. Ask the user only what you cannot infer. Ask few questions at a time, and state your inference so the user can correct it.
 4. Leave the settings alone that the references list as not to be touched.

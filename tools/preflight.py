@@ -39,6 +39,7 @@ from preflight_lib import (
     check_snakemake,
     dotted_get,
     report,
+    yaml_problem,
 )
 
 WORKFLOW = "bacflux"
@@ -370,10 +371,15 @@ def load_monitor_values() -> tuple[str, list[str], str | None, list[Check]]:
 
 
 def load_config(path: Path) -> tuple[dict, list[Check]]:
+    """The settings of the run config, or an empty dictionary and a FAIL that says why it cannot be read.
+
+    yaml_problem names the line and the column of a YAML error without quoting the text there: a run config can
+    hold a token, and this report is shown in the session."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
-        return {}, [Check("run config", FAIL, f"{path} cannot be read: {exc}", fix="give the path of a valid YAML run config")]
+    except (OSError, ValueError, yaml.YAMLError) as exc:  # a ValueError: not UTF-8, or an impossible date
+        return {}, [Check("run config", FAIL, f"{path} cannot be read: {yaml_problem(exc)}",
+                          fix="give the path of a valid YAML run config")]
     if not isinstance(data, dict):
         return {}, [Check("run config", FAIL, f"{path} is not a YAML mapping", fix="give the path of a valid YAML run config")]
     return data, []

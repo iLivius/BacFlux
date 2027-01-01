@@ -48,7 +48,7 @@ The subagent `.claude/agents/run-watcher.md` does routine progress checks on a c
 
 ## Where things are
 
-- Start Claude Code inside this repository, or the skills and hooks do not load.
+- Start Claude Code in this repository's top folder. In a subfolder the skills load, but the guard and the deny rules do not: then tell the user to start again in the top folder.
 - Activate the workflow's conda environment before starting Claude Code: the tools need Python 3.11 or newer with PyYAML and Snakemake.
 - The scripts are in `tools/`: `preflight.py`, `launch.py`, `status.py`. `tools/monitor.yaml` describes this workflow's stages and stop texts.
 - Run records are in `<output folder>/bioflux/runs/<start time>-<name>/`. `launch.py` writes them. `status.py` reads them.

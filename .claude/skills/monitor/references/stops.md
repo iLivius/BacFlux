@@ -35,7 +35,7 @@
 - Lines that start with `[BacFlux] NOTE`: a remark, and the step went on. A line that starts with `NOTE:` in a rule log is different: a tool failed there, and its result is missing (see the skill).
 - `Platon found no plasmid in sample ...`: a result.
 - BLAST with about 225 GB of memory: file cache.
-- Failed jobs after Ctrl-C or a kill: the signal stopped them.
+- Failed jobs after Ctrl-C or a kill: the stop cut them short, unless the end of a job's log shows an error of its own.
 
 ## What a resume repeats
 

@@ -2,7 +2,7 @@
 # the points where BacFlux stops on purpose, the known failures and the lines that only look like errors.
 # When a rule, an output, a log or a message changes in the workflow, change it here too:
 # tools/tests/test_bacflux_monitor.py fails when a rule or a BacFlux text below is no longer in the code.
-template_version: "0.2.1"
+template_version: "0.3.0"
 workflow: bacflux
 outcome_file: logs/run_outcome.tsv    # BacFlux adds one row when a run ends: success, failure or stopped
 cleanup_scripts: [clean_workdir.sh]   # in workflow/scripts/, with a wrapper of the same name in miscellaneous/
@@ -15,7 +15,13 @@ launch:
   tmpdir_max_length: null             # tools/preflight.py checks the folder BacFlux will really use, in bytes
   exclusive_until_rule: null
   cleaned_marker: null                # clean_workdir.sh leaves no marker; tools/preflight.py recognizes a cleaned folder
-  input_dir_keys: [input.illumina_dir, input.nanopore_dir, input.contigs_dir]
+  # The input folders and the databases that the user provides. The preflight warns about each one that the guard
+  # does not keep read-only yet. A key that is empty in the run config is skipped.
+  input_dir_keys: [input.illumina_dir, input.nanopore_dir, input.contigs_dir,
+                   directories.bakta_db, directories.blast_db, directories.eggnog_db, directories.gtdbtk_db,
+                   directories.platon_db, directories.checkv_db, directories.vs2_db, directories.antismash_db,
+                   directories.dbcan_db, directories.card_db, directories.genomad_db, directories.baktfold_db,
+                   directories.ecofolddb_db]
 
 # In workflow order. A stage counts as done once the first sample has finished it: with several samples, compare
 # the number of paths in its evidence with the number of samples. No numbers are extracted, because every result

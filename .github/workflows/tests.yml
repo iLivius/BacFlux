@@ -49,7 +49,7 @@ permissions:
 jobs:
   pytest:
     runs-on: ubuntu-24.04
-    # Installing conda and Snakemake takes a few minutes, the tests well under one.
+    # Installing conda and Snakemake takes about a minute, the tests a few minutes.
     # A run still going after 30 minutes is stuck, so GitHub stops it instead of
     # letting it run for the default six hours.
     timeout-minutes: 30

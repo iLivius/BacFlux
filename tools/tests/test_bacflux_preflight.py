@@ -224,6 +224,21 @@ def test_a_cleaned_output_folder_fails_and_a_single_lost_database_warns(tmp_path
     assert check.status == FAIL and "cleaned" in check.message
 
 
+# ------------------------------------------------------------------ the run config
+
+@pytest.mark.parametrize("content", [
+    b'links:\n  some_key: "made-up-token\n',  # the closing quote is missing
+    b"mode: made-up-token \xff\n",            # not UTF-8
+    b"made-up-token: 2026-13-45\n",           # a date that does not exist
+])
+def test_a_run_config_that_cannot_be_read_fails_without_showing_its_text(tmp_path, content):
+    # A run config can hold a token, and the report is shown in the session.
+    (tmp_path / "run.yaml").write_bytes(content)
+    config, checks = preflight.load_config(tmp_path / "run.yaml")
+    assert config == {} and [check.status for check in checks] == [FAIL]
+    assert "made-up-token" not in checks[0].message
+
+
 # ------------------------------------------------------------------ the whole report
 
 def test_the_report_runs_on_the_shipped_template(config_dir, capsys):

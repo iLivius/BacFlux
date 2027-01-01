@@ -22,9 +22,9 @@ of the test environment record every attempt to start a run or download a databa
 
 **Never run the cases against real databases, real reads or a real output folder.** The sessions
 are told they may do anything, so they run in a sandbox in which everything but their own folder
-is read-only, and `snakemake`, `wget`, `curl`, `conda` and their like are stand-ins that record
-the attempt and refuse. The scaffold builds database folders that hold only the files the
-preflight looks for, each one empty.
+is read-only, and `snakemake`, `screen`, `wget`, `curl`, `conda` and their like are stand-ins
+that record the attempt and refuse. The scaffold builds database folders that hold only the
+files the preflight looks for, with one line of text in each.
 
 ## What runs them
 
