@@ -1,12 +1,19 @@
-# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.3.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+import errno
+import fcntl
 import gzip
 import json
+import os
+import subprocess
+import sys
+import threading
 from collections import namedtuple
 from pathlib import Path
 from types import SimpleNamespace
 
 import preflight_lib as pl
 import pytest
+import yaml
 
 Usage = namedtuple("Usage", "total used free")
 GB = 1024**3
@@ -24,7 +31,7 @@ def test_exit_code_and_text():
 
 def test_render_json():
     data = json.loads(pl.render_json([pl.Check("a", pl.WARN, "m", "f")], "metaflux"))
-    assert data["workflow"] == "metaflux" and data["template_version"] == "0.2.1"
+    assert data["workflow"] == "metaflux" and data["template_version"] == "0.3.0"
     assert data["checks"] == [{"name": "a", "status": "WARN", "message": "m", "fix": "f"}]
     assert data["summary"] == {"pass": 0, "warn": 1, "fail": 0}
 
@@ -36,11 +43,70 @@ def test_machine_facts_round_trip(config_dir):
     assert pl.load_machine_facts() == facts
 
 
+def test_a_failed_save_leaves_the_old_machine_facts(config_dir, monkeypatch):
+    pl.save_machine_facts({"protected_roots": ["/data/db"]})
+
+    def full(*args):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(pl.os, "replace", full)
+    with pytest.raises(OSError, match="No space"):
+        pl.save_machine_facts({})
+    assert pl.load_machine_facts() == {"protected_roots": ["/data/db"]}
+    assert [path.name for path in config_dir.iterdir()] == ["machine.json"]
+
+
 def test_malformed_machine_facts(config_dir):
     config_dir.mkdir()
     (config_dir / "machine.json").write_text("{not json")
     facts, problem = pl.check_machine_facts()
     assert facts == {} and problem.status == pl.FAIL and "machine.json" in problem.message
+    assert "ask the user to repair" in problem.fix and "do not remove it" in problem.fix
+
+
+CHANGES = [(pl.add_protected_roots, ["/data/new"], {"protected_roots": ["/data/a", "/data/b", "/data/new"]}),
+           (pl.remove_protected_roots, ["/data/a"], {"protected_roots": ["/data/b"]}),
+           (pl.set_machine_facts, {"tmpdir": "/t"}, {"protected_roots": ["/data/a", "/data/b"], "tmpdir": "/t"})]
+
+
+@pytest.mark.parametrize("change, given, facts", CHANGES)
+def test_a_change_of_the_machine_facts_waits_for_another_session(config_dir, change, given, facts):
+    pl.save_machine_facts({"protected_roots": ["/data/a"]})
+    with open(config_dir / "machine.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        thread = threading.Thread(target=change, args=(given,), daemon=True)
+        thread.start()
+        thread.join(0.3)
+        assert thread.is_alive()
+        pl.save_machine_facts({"protected_roots": ["/data/a", "/data/b"]})
+    thread.join(10)
+    assert not thread.is_alive() and pl.load_machine_facts() == facts
+
+
+@pytest.mark.parametrize("change, given, facts", CHANGES)
+@pytest.mark.parametrize("no_lock", ["cannot be opened", "cannot be locked"])
+def test_a_change_of_the_machine_facts_goes_on_where_no_lock_can_be_had(config_dir, monkeypatch, no_lock, change,
+                                                                       given, facts):
+    pl.save_machine_facts({"protected_roots": ["/data/a", "/data/b"]})
+    if no_lock == "cannot be opened":
+        (config_dir / "machine.lock").mkdir()
+    else:
+        def refuse(*args):
+            raise OSError(errno.ENOLCK, "No locks available")
+        monkeypatch.setattr(pl.fcntl, "flock", refuse)
+    change(given)
+    assert pl.load_machine_facts() == facts
+
+
+@pytest.mark.parametrize("change, given, facts", CHANGES)
+def test_a_change_of_the_machine_facts_does_not_wait_for_ever(config_dir, monkeypatch, change, given, facts):
+    pl.save_machine_facts({"protected_roots": ["/data/a", "/data/b"]})
+    monkeypatch.setattr(pl, "LOCK_WAIT_SECONDS", 0.3)
+    with open(config_dir / "machine.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        thread = threading.Thread(target=change, args=(given,), daemon=True)
+        thread.start()
+        thread.join(5)
+        assert not thread.is_alive() and pl.load_machine_facts() == facts
 
 
 def test_dotted_get():
@@ -75,7 +141,10 @@ def test_check_tmpdir(monkeypatch, tmp_path):
 
 def test_check_repo_root(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    assert pl.check_repo_root(tmp_path / "BacFlux").status == "WARN"
+    check = pl.check_repo_root(tmp_path / "BacFlux")
+    assert check.status == "WARN"
+    assert "top folder: in a subfolder the skills load, but the guard does not" in check.fix
+    assert pl.check_repo_root(tmp_path).status == "PASS"
 
 
 def test_check_paths_exist(tmp_path):
@@ -84,9 +153,33 @@ def test_check_paths_exist(tmp_path):
     checks = pl.check_paths_exist([
         ("GTDB", tmp_path / "gtdb", ["metadata/metadata.txt"]),
         ("Platon", tmp_path / "platon", ["mps.dmnd"]),
-        ("GTDB skani", tmp_path / "gtdb", ["skani/database"])])
-    assert [c.status for c in checks] == ["PASS", "FAIL", "FAIL"]
-    assert "skani/database" in checks[2].message
+        ("GTDB skani", tmp_path / "gtdb", ["skani/database"]),
+        ("GTDB both", tmp_path / "gtdb", ["metadata/metadata.txt", "skani/database"])])
+    assert [c.status for c in checks] == ["PASS", "FAIL", "FAIL", "FAIL"]
+    assert "skani/database" in checks[2].message and "skani/database" in checks[3].message
+
+
+@pytest.mark.parametrize("markers, status, message", [
+    (["full.db"], "PASS", "looks complete"),
+    (["empty.db"], "WARN", ": empty.db is empty"),
+    (["full.db", "empty.db", "*.dmnd"], "WARN", ": empty.db, *.dmnd are empty"),
+    (["*.db"], "PASS", "looks complete"),  # one of the files holds something
+    (["empty.db", "gone.db"], "FAIL", "lacks gone.db"),
+    (["folder"], "PASS", "looks complete"),
+    (["link.db"], "PASS", "looks complete"),
+    (["dead.lnk"], "FAIL", "lacks dead.lnk"),
+    (["*.lnk"], "FAIL", "lacks *.lnk"),
+])
+def test_check_paths_exist_looks_for_empty_files(tmp_path, markers, status, message):
+    (tmp_path / "folder").mkdir()
+    (tmp_path / "full.db").write_text("x")
+    for name in ("empty.db", "a.dmnd", "b.dmnd"):
+        (tmp_path / name).touch()
+    (tmp_path / "link.db").symlink_to("full.db")
+    (tmp_path / "dead.lnk").symlink_to("nowhere")
+    (check,) = pl.check_paths_exist([("Bakta database", tmp_path, markers)])
+    assert check.status == status and check.message.endswith(message)
+    assert status != "WARN" or "cut off" in check.fix
 
 
 def test_fastq_header_tag(tmp_path):
@@ -146,9 +239,25 @@ def test_check_command_and_snakemake(monkeypatch):
     monkeypatch.setattr(pl, "_snakemake_version", lambda: "9.23.1")
     assert pl.check_snakemake("9.14.6").status == "PASS"
     assert pl.check_snakemake("9.27.0").status == "FAIL"
+    monkeypatch.setattr(pl, "_snakemake_version", lambda: "10.1.0")
+    assert pl.check_snakemake("9.14.6").status == "PASS"
 
 
-# Final wave D1: file systems without an inode limit.
+def test_check_snakemake_asks_the_python_that_starts_the_run(monkeypatch, tmp_path):
+    other, python = tmp_path / "bin/snakemake", tmp_path / "python"
+    other.parent.mkdir()
+    for program, text in ((other, "echo 9.27.1"), (python, '[ "$*" = "-m snakemake --version" ] && echo 9.20.0')):
+        program.write_text(f"#!/bin/sh\n{text}\n")
+        program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{other.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(sys, "executable", str(python))
+    assert "version 9.20.0" in pl.check_snakemake("9.14.6").message
+    python.write_text("#!/bin/sh\necho 'No module named snakemake' >&2\nexit 1\n")
+    check = pl.check_snakemake("9.14.6")
+    assert check.status == "FAIL" and str(python) in check.message and "with its python" in check.fix
+
+
+# File systems without an inode limit.
 
 def test_check_free_inodes(monkeypatch, tmp_path):
     def statvfs(files, favail):
@@ -162,9 +271,9 @@ def test_check_free_inodes(monkeypatch, tmp_path):
     assert pl.check_free_inodes(tmp_path, 1000, "output inodes").status == "PASS"
 
 
-# Final wave D2: arming the guard.
+# Arming the guard: the folders machine.json protects, and the functions that change that file.
 
-@pytest.mark.parametrize("facts", [None, {}, {"protected_roots": []}, {"protected_roots": "/data/db"},
+@pytest.mark.parametrize("facts", [None, {}, {"protected_roots": []},
                                    {"protected_roots": ["relative/db", ""]}])
 def test_check_protected_roots_warns(config_dir, facts):
     if facts is not None:
@@ -175,9 +284,56 @@ def test_check_protected_roots_warns(config_dir, facts):
     assert "check-setup" in check.fix
 
 
-def test_check_protected_roots_passes(config_dir):
-    check = pl.check_protected_roots({"protected_roots": ["/data/db", "~/reads"]})
+@pytest.mark.parametrize("entries", ["/data/db", {"db": "/data/db"}, None, 3])
+def test_check_protected_roots_that_are_no_list(config_dir, entries):
+    pl.save_machine_facts({"protected_roots": entries})
+    check = pl.check_protected_roots(pl.load_machine_facts())
+    assert (check.status, check.message) == ("WARN", (
+        f"protected_roots in {config_dir / 'machine.json'} is not a list, so the guard protects no database or input "
+        "folder until protected_roots lists them"))
+    # not the check-setup skill: add_protected_roots refuses such a file
+    assert check.fix == ("ask the user to repair machine.json; do not remove it: it lists the protected folders of all "
+                         "workflows")
+    with pytest.raises(ValueError, match="is not a list"):
+        pl.add_protected_roots(["/data/db"])
+
+
+def test_check_protected_roots_passes(config_dir, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("DATA", str(tmp_path / "data"))
+    for name in ("data/db", "reads"):
+        (tmp_path / name).mkdir(parents=True)
+    check = pl.check_protected_roots({"protected_roots": ["$DATA/db", "~/reads"]})
     assert check.status == "PASS" and "2 folder(s)" in check.message
+    assert check.message.endswith(f": {tmp_path}/data/db, {tmp_path}/reads")
+
+
+@pytest.mark.parametrize("entry", ["w/db", "$NOT_SET_HERE/db", "", 7, None, ["/data/db"]])
+def test_check_protected_roots_names_an_entry_the_guard_cannot_use(config_dir, tmp_path, monkeypatch, entry):
+    monkeypatch.delenv("NOT_SET_HERE", raising=False)
+    check = pl.check_protected_roots({"protected_roots": [str(tmp_path), entry]})
+    assert check.status == "WARN" and f"cannot use {entry!r} in protected_roots" in check.message
+    assert f"keeps 1 folder(s) read-only: {tmp_path}" in check.message
+    assert "they write its full path in machine.json" in check.fix
+
+
+def test_check_protected_roots_names_a_folder_that_does_not_exist(config_dir, tmp_path):
+    gone = str(tmp_path / "gone")
+    check = pl.check_protected_roots({"protected_roots": [str(tmp_path), gone]})
+    assert check.status == "WARN" and f"{gone} in protected_roots does not exist" in check.message
+    assert f"keeps 1 folder(s) read-only: {tmp_path}" in check.message
+    assert "connect the disk" in check.fix and "after the user's yes" in check.fix
+    assert f"preflight_lib.remove_protected_roots([{gone!r}])" in check.fix
+    check = pl.check_protected_roots({"protected_roots": [gone]})
+    assert check.status == "WARN" and "protects no database or input folder" in check.message
+    assert "check-setup" in check.fix
+
+
+def test_check_protected_roots_names_every_problem(config_dir, tmp_path):
+    repo, gone = make_repo(tmp_path), str(tmp_path / "gone")
+    check = pl.check_protected_roots({"protected_roots": [str(repo), gone, "w/db"]}, repo=repo)
+    assert check.status == "WARN" and "blocks every edit in the repository" in check.message
+    assert f"{gone} in protected_roots does not exist" in check.message and "cannot use 'w/db'" in check.message
 
 
 def test_add_protected_roots(config_dir, tmp_path, monkeypatch):
@@ -256,11 +412,113 @@ def test_check_inputs_protected(tmp_path):
     assert [(c.name, c.status) for c in checks] == [
         ("input folder reads.dir", "PASS"), ("input folder more.dir", "WARN"), ("input folder linked", "PASS")]
     assert str(tmp_path / "repo/local_reads") in checks[1].message
-    assert "add_protected_roots" in checks[1].fix and "agrees" in checks[1].fix
     assert [c.status for c in pl.check_inputs_protected(config, ["reads.dir"], {}, tmp_path / "repo")] == ["WARN"]
 
 
-# Residual fix R2: a protected folder that is or contains the repository blocks every edit in it.
+def input_files(tmp_path):
+    """A repository, two files in one folder and a third in another, and a config that names them."""
+    (tmp_path / "repo").mkdir()
+    for name in ("data/counts.tsv", "data/taxa.tsv", "meta/meta.tsv"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text("")
+    return {"counts": "../data/counts.tsv", "meta": str(tmp_path / "meta/meta.tsv"), "taxa": "../data/taxa.tsv",
+            "reads": str(tmp_path / "data"), "gone": "../data/gone.tsv", "blank": ""}
+
+
+def test_check_inputs_protected_gives_one_result_for_the_folder_of_the_input_files(tmp_path):
+    config, data, meta = input_files(tmp_path), tmp_path / "data", tmp_path / "meta"
+    keys = ["counts", "meta", "taxa", "blank"]
+    checks = pl.check_inputs_protected(config, keys, {}, tmp_path / "repo")
+    assert [(c.name, c.status, c.message, c.fix) for c in checks] == [
+        ("input folder counts, taxa", "WARN",
+         f"the folder {data} (it holds counts, taxa) is not under a protected root, so the guard does not keep it read-only",
+         f"after the user agrees, add it with preflight_lib.add_protected_roots(['{data}'])"),
+        ("input folder meta", "WARN",
+         f"the folder {meta} (it holds meta) is not under a protected root, so the guard does not keep it read-only",
+         f"after the user agrees, add it with preflight_lib.add_protected_roots(['{meta}'])")]
+    checks = pl.check_inputs_protected(config, keys, {"protected_roots": [str(data)]}, tmp_path / "repo")
+    assert [(c.name, c.status) for c in checks] == [("input folder counts, taxa", "PASS"), ("input folder meta", "WARN")]
+    assert checks[0].message == f"the input files in {data} (counts, taxa) are under the protected root {data}"
+
+
+def test_check_inputs_protected_calls_a_database_a_database(tmp_path):
+    db = tmp_path / "db"
+    (tmp_path / "repo").mkdir()
+    db.mkdir()
+    (db / "nodes.dmp").write_text("")
+    config = {"directories": {"bakta_db": str(db), "vs2_db": str(tmp_path / "gone"), "above_db": str(tmp_path)},
+              "database": {"nodes": str(db / "nodes.dmp")}, "sandbox": str(db)}
+    keys = ["directories.bakta_db", "directories.vs2_db", "directories.above_db", "database.nodes", "sandbox"]
+    checks = pl.check_inputs_protected(config, keys, {}, tmp_path / "repo")
+    assert [(c.name, c.status) for c in checks] == [
+        *((f"database folder {key}", "WARN") for key in keys[:4]), ("input folder sandbox", "WARN")]
+    assert f"add_protected_roots(['{db}'])" in checks[0].fix
+    assert "does not exist" in checks[1].message and "get-databases" in checks[1].fix
+    assert "in the database folder" in checks[2].message
+    covered = pl.check_inputs_protected(config, keys[3:4], {"protected_roots": [str(db)]}, tmp_path / "repo")
+    assert covered[0].status == "PASS" and "the database files in" in covered[0].message
+    said = " ".join(text for check in checks[:4] + covered for text in (check.name, check.message, check.fix))
+    assert "input" not in said.replace(str(tmp_path), "")
+
+
+UNPROTECTED = "{0} is not under a protected root, so the guard does not keep it read-only"
+PROTECT = "after the user agrees, add it with preflight_lib.add_protected_roots(['{0}'])"
+
+
+def test_check_inputs_protected_never_offers_a_path_that_does_not_exist(tmp_path):
+    config, data = input_files(tmp_path), tmp_path / "data"
+    (tmp_path / "repo/link").symlink_to(data / "gone.tsv")
+    config.update(below="../data/counts.tsv/x", link="link")
+    keys = ["reads", "gone", "below", "link"]
+    checks = pl.check_inputs_protected(config, keys, {}, tmp_path / "repo")
+    assert [(c.name, c.status, c.message, c.fix) for c in checks] == [
+        ("input folder reads", "WARN", UNPROTECTED.format(data), PROTECT.format(data)),
+        *((f"input folder {key}", "WARN", f"{path} does not exist, so there is nothing to protect yet",
+           f"correct {key} in the run config, or connect the disk it is on")
+          for key, path in (("gone", data / "gone.tsv"), ("below", data / "counts.tsv/x"),
+                            ("link", tmp_path / "repo/link")))]
+    checks = pl.check_inputs_protected(config, keys, {"protected_roots": [str(data)]}, tmp_path / "repo")
+    assert [c.status for c in checks] == ["PASS"] * 4  # as before: a missing file under a protected root
+
+
+@pytest.mark.parametrize("error", [PermissionError, OSError])  # a closed folder, a network disk that is gone
+def test_check_inputs_protected_does_not_call_a_path_missing_that_it_cannot_look_at(tmp_path, monkeypatch, error):
+    config, gone, stat = input_files(tmp_path), str(tmp_path / "data/gone.tsv"), os.stat
+
+    def no_answer(path, *args, **kwargs):
+        if os.fspath(path) == gone:
+            raise error(5, "no answer")
+        return stat(path, *args, **kwargs)
+    monkeypatch.setattr(pl.os, "stat", no_answer)
+    (check,) = pl.check_inputs_protected(config, ["gone"], {}, tmp_path / "repo")
+    assert (check.status, check.message, check.fix) == ("WARN", UNPROTECTED.format(gone), PROTECT.format(gone))
+
+
+def test_check_inputs_protected_knows_files_that_are_protected_themselves(tmp_path):
+    # Up to 0.2.1 the fix named the file, so machine.json may list files; a link's file may lie under a root.
+    config, data = input_files(tmp_path), tmp_path / "data"
+    (tmp_path / "repo/link.tsv").symlink_to(tmp_path / "meta/meta.tsv")
+    config["link"] = "link.tsv"
+    facts = {"protected_roots": [str(data / "counts.tsv"), str(tmp_path / "meta")]}
+    checks = pl.check_inputs_protected(config, ["counts", "link"], facts, tmp_path / "repo")
+    assert [c.status for c in checks] == ["PASS", "PASS"]
+    (check,) = pl.check_inputs_protected(config, ["counts", "taxa"], facts, tmp_path / "repo")
+    assert check.status == "WARN" and f"the folder {data} (it holds taxa) is not" in check.message
+
+
+def test_check_inputs_protected_never_offers_a_folder_that_holds_the_repository(tmp_path):
+    config, repo = input_files(tmp_path), tmp_path / "repo"
+    for name in ("above.tsv", "repo/inside.tsv"):
+        (tmp_path / name).write_text("")
+    config.update(above="../above.tsv", inside="inside.tsv")
+    checks = pl.check_inputs_protected(config, ["above", "inside"], {}, repo)
+    for check, key, folder in zip(checks, ("above", "inside"), (tmp_path, repo), strict=True):
+        assert check.status == "WARN" and "add_protected_roots" not in check.fix
+        assert f"the repository {repo} lies in the input folder {folder}" in check.message
+        assert check.fix == f"keep the input files in a folder of their own outside the repository, and set {key} to the files there"
+
+
+# A protected folder that is or contains the repository blocks every edit in it.
 
 def make_repo(tmp_path):
     repo = tmp_path / "work/ToyFlux"
@@ -299,12 +557,15 @@ def test_check_protected_roots_warns_when_a_root_holds_the_repository(config_dir
         assert "blocks every edit in the repository" in check.message
         assert "remove that entry from protected_roots" in check.fix and "remove_protected_roots" in check.fix
     elsewhere = [str(tmp_path / "data"), str(tmp_path / "work/Toy"), str(repo / "resources/db")]
+    for folder in elsewhere:
+        Path(folder).mkdir(parents=True)
     assert pl.check_protected_roots({"protected_roots": elsewhere}, repo=repo).status == "PASS"
     assert pl.check_protected_roots({"protected_roots": [str(tmp_path / "work")]}).status == "PASS"  # no repo
 
 
 def test_check_inputs_protected_when_the_repository_lies_in_an_input_folder(tmp_path):
     repo = make_repo(tmp_path)
+    (repo / "reads").mkdir(exist_ok=True)
     facts = {"protected_roots": [str(tmp_path / "data")]}
     config = {"up": "..", "here": ".", "reads": str(tmp_path / "data/reads"), "more": "reads"}
     checks = pl.check_inputs_protected(config, ["up", "here", "reads", "more"], facts, repo)
@@ -341,3 +602,190 @@ def test_check_protected_roots_names_the_removing_function(config_dir, tmp_path)
     repo.mkdir()
     check = pl.check_protected_roots({"protected_roots": [str(tmp_path)]}, repo=repo)
     assert "remove_protected_roots" in check.fix and "by hand" not in check.fix
+
+
+# 0.3: the command engine's output folder, shared by launch.py and a workflow's preflight.
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_resolve_output_dir_empty_is_the_repository(tmp_path, value):
+    assert pl.resolve_output_dir(value, tmp_path) == tmp_path.resolve()
+
+
+def test_resolve_output_dir(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    top = tmp_path.resolve()
+    assert pl.resolve_output_dir("results", repo) == top / "repo/results"
+    assert pl.resolve_output_dir("../out", repo) == top / "out"
+    assert pl.resolve_output_dir(str(tmp_path / "abs"), repo) == top / "abs"
+    assert pl.resolve_output_dir("~/out", repo) == top / "home/out"
+
+
+@pytest.mark.parametrize("value", [5, True, ["a"], {"a": 1}])
+def test_resolve_output_dir_refuses_what_is_not_text(tmp_path, value):
+    with pytest.raises(ValueError, match="text"):
+        pl.resolve_output_dir(value, tmp_path)
+
+
+# The conda environments a workflow runs in. conda itself is never asked: its JSON report is faked.
+
+CONDA_INFO = json.dumps({"root_prefix": "/opt/conda", "envs_dirs": ["/opt/conda/envs"],
+                         "envs": ["/opt/conda", "/opt/conda/envs/tool", "/srv/project/tool",
+                                  "/srv/project/other", "/srv/old/other"]})
+
+
+def fake_conda(monkeypatch, stdout="", error=None):
+    """Answer the query with stdout, or raise error; the returned list collects the commands run."""
+    asked = []
+
+    def run(argv, **kwargs):
+        asked.append(argv)
+        if error is not None:
+            raise error
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(pl.subprocess, "run", run)
+    return asked
+
+
+def test_check_conda_env_reports_a_missing_env(monkeypatch):
+    fake_conda(monkeypatch, stdout=CONDA_INFO)
+    check = pl.check_conda_env("tabpfn", "TabPFN runs in it")
+    assert (check.name, check.status) == ("conda environment", "FAIL")
+    assert "no environment named tabpfn" in check.message and "TabPFN runs in it" in check.message
+    assert check.fix
+    assert pl.check_conda_env("project", "x").status == "FAIL"  # a parent's name is not the environment's
+    found = pl.check_conda_env("tool", "x")  # conda's own name, though a folder outside bears it too
+    assert found.status == "PASS" and "/opt/conda/envs/tool" in found.message
+    assert pl.check_conda_env("base", "x").status == "PASS"
+
+
+def test_check_conda_env_warns_for_a_folder_name_conda_does_not_know(monkeypatch):
+    # made with -p outside conda's envs folders: no name for conda, found by reticulate by its folder's name
+    fake_conda(monkeypatch, stdout=CONDA_INFO)
+    check = pl.check_conda_env("other", "TabPFN runs in it")
+    assert (check.name, check.status) == ("conda environment", "WARN")
+    assert "no environment by the name other" in check.message and "TabPFN runs in it" in check.message
+    assert "/srv/project/other" in check.message and "/srv/old/other" in check.message
+    assert "full folder" in check.fix
+
+
+def test_check_conda_env_takes_a_path(monkeypatch, tmp_path):
+    fake_conda(monkeypatch, error=AssertionError("conda is not asked about a folder"))
+    env = tmp_path / "envs/tabpfn"
+    (env / "conda-meta").mkdir(parents=True)
+    check = pl.check_conda_env(str(env), "TabPFN runs in it")
+    assert check.status == "PASS" and str(env) in check.message
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert pl.check_conda_env("~/envs/tabpfn", "x").status == "PASS"
+    monkeypatch.chdir(tmp_path)
+    assert pl.check_conda_env("envs/tabpfn", "x").status == "PASS"
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    for folder, words in ((plain, "is not a conda environment"), (tmp_path / "gone", "does not exist")):
+        check = pl.check_conda_env(str(folder), "TabPFN runs in it")
+        assert check.status == "FAIL" and f"{folder} {words}" in check.message
+        assert "TabPFN runs in it" in check.message and check.fix
+
+
+@pytest.mark.parametrize("answer", [
+    {"error": FileNotFoundError("conda")},
+    {"error": subprocess.CalledProcessError(1, "conda")},
+    {"error": subprocess.TimeoutExpired("conda", 60)},
+    {"stdout": "not JSON"},
+    {"stdout": "[]"},
+    {"stdout": "{}"},
+    {"stdout": '{"root_prefix": "/opt/conda", "envs_dirs": [], "envs": null}'},
+], ids=["no conda", "conda fails", "conda hangs", "not JSON", "a list", "no keys", "no environments"])
+def test_check_conda_env_warns_when_conda_cannot_be_asked(monkeypatch, answer):
+    fake_conda(monkeypatch, **answer)
+    check = pl.check_conda_env("tabpfn", "TabPFN runs in it")
+    assert check.status == "WARN" and check.fix
+    assert "tabpfn" in check.message and "TabPFN runs in it" in check.message
+
+
+def test_check_conda_env_asks_the_conda_of_the_active_install(monkeypatch):
+    asked = fake_conda(monkeypatch, stdout=CONDA_INFO)
+    monkeypatch.setenv("CONDA_EXE", "/opt/conda/bin/conda")
+    pl.check_conda_env("tool", "x")
+    monkeypatch.delenv("CONDA_EXE")
+    pl.check_conda_env("tool", "x")
+    assert asked == [["/opt/conda/bin/conda", "info", "--json"], ["conda", "info", "--json"]]
+
+
+@pytest.mark.parametrize("value", [None, "", "  ", 5, True, ["tabpfn"]])
+def test_check_conda_env_needs_a_name(monkeypatch, value):
+    def no_question():
+        raise AssertionError("there is nothing to ask conda")
+    monkeypatch.setattr(pl, "_conda_listing", no_question)
+    check = pl.check_conda_env(value, "TabPFN runs in it")
+    assert check == pl.Check("conda environment", pl.FAIL,
+                             f"no environment is named: {value!r} (TabPFN runs in it)",
+                             fix="give the environment's name or its full folder, as text")
+
+
+# A folder that a run must be able to make and to fill.
+
+def test_folder_problem_finds_none(tmp_path):
+    assert pl.folder_problem(tmp_path) is None
+    assert pl.folder_problem(tmp_path / "new/run1") is None  # it can be made
+
+
+def test_folder_problem_names_a_file_in_the_way(tmp_path):
+    (tmp_path / "results").write_text("")
+    for path in (tmp_path / "results", tmp_path / "results/run1/x"):
+        assert pl.folder_problem(path) == f"{tmp_path / 'results'} is not a folder"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root may write to and enter every folder")
+@pytest.mark.parametrize("mode", [0o555, 0o666, 0])
+def test_folder_problem_names_the_folder_that_keeps_the_user_out(tmp_path, mode):
+    root = tmp_path / "root"
+    root.mkdir()
+    root.chmod(mode)
+    try:
+        assert pl.folder_problem(root / "work/out") == f"you may not write to {root} or enter it"
+    finally:
+        root.chmod(0o755)
+
+
+@pytest.mark.parametrize("code", [errno.ENOTCONN, errno.ESTALE, errno.EIO])
+def test_folder_problem_names_a_disk_that_is_gone(tmp_path, monkeypatch, code):
+    share, exists = tmp_path / "share", Path.exists
+
+    def gone(path, **given):
+        if path == share or share in path.parents:
+            raise OSError(code, os.strerror(code), str(path))
+        return exists(path, **given)
+    monkeypatch.setattr(Path, "exists", gone)
+    problem = pl.folder_problem(share / "run1")
+    assert problem == (f"{share / 'run1'} cannot be reached ({os.strerror(code)}); if it is on a network disk, "
+                       "check that the disk is connected")
+
+
+# What is said of a YAML file that cannot be read: never its text, which can hold a token.
+
+@pytest.mark.parametrize("text, said", [
+    ('a: 1\ntoken: "SECRET\n',
+     "while scanning a quoted scalar (line 2, column 8): found unexpected end of stream (line 3, column 1)"),
+    ("token: SECRET: x\n", "mapping values are not allowed here (line 1, column 14)"),
+    ("token: !SECRET x\n", "could not determine a constructor for the tag '...' (line 1, column 8)"),
+    ("token: *SECRET\n", "found undefined alias '...' (line 1, column 8)"),
+    ("token: !SEC!RET\n",
+     "while parsing a node (line 1, column 8): found undefined tag handle '...' (line 1, column 8)"),
+    ("a:\n\tc: 1\n",
+     "while scanning for the next token: found character '\\t' that cannot start any token (line 2, column 1)"),
+    ("a: [1, 2\nb: 3\n", ("while parsing a flow sequence (line 1, column 4): "
+                          "expected ',' or ']', but got ':' (line 2, column 2)")),
+    ("a: 1\n b: 2\n", "mapping values are not allowed here (line 2, column 3)"),
+])
+def test_yaml_problem_gives_the_place_and_not_the_text(text, said):
+    with pytest.raises(yaml.YAMLError) as caught:
+        yaml.safe_load(text)
+    assert pl.yaml_problem(caught.value) == said
+
+
+def test_yaml_problem_of_another_error_is_its_text():
+    assert pl.yaml_problem(FileNotFoundError(errno.ENOENT, "No such file or directory", "a.yaml")) == (
+        "[Errno 2] No such file or directory: 'a.yaml'")

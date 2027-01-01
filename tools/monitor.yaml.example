@@ -1,11 +1,12 @@
-# bioflux-agent-template 0.2.1: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
+# bioflux-agent-template 0.3.0: copied from the BioFlux repository (templates/workflow-agent); change it there, not here.
 # Copy to tools/monitor.yaml and describe this workflow there; status.py and launch.py read it.
-template_version: "0.2.1"
+template_version: "0.3.0"
 workflow: example                    # lower-case workflow name
 outcome_file: logs/run_outcome.tsv   # the run outcome table, relative to the output folder; it may not exist
 cleanup_scripts: [CLEANUP_SCRIPT_NAME]   # the clean-up scripts the guard refuses with --run; [] when there are none
 run_files: [runs/]   # what the skills write into the repository (run configs, primer files); git-ignored
 launch:
+  # engine: snakemake                       # the default; for engine: command see the end of this file
   output_dir_key: directories.output_dir   # dotted key in the run config (required)
   snakefile: workflow/Snakefile             # relative to the repository (required)
   cores_key: resources.threads              # null: launch.py needs --cores
@@ -13,7 +14,8 @@ launch:
   tmpdir_max_length: null                   # FunFlux: 75
   exclusive_until_rule: null                # FunFlux: install_signalp6
   cleaned_marker: null                      # a file whose presence means the output folder was cleaned
-  # input_dir_keys: [reads.dir]  # dotted keys of input folders in the run config
+  # input_dir_keys: [reads.dir, references.db]  # dotted keys in the run config of the input files or folders and of the
+  #                                             # databases: the preflight warns when the guard does not protect one
 stages:                                     # in workflow order (required, at least one)
   - name: reference check                   # required
     done_when: stats/taxonomy_reference_check.json   # glob under the output folder; {sample} matches one path component (required)
@@ -22,7 +24,7 @@ stages:                                     # in workflow order (required, at le
     extract:                                          # optional; each regex has one capture group
       - {label: records, file: logs/refdb/check_taxonomy_reference.log, regex: "OK: ([0-9,]+) records"}
 stops:                                      # deliberate exits: rule, match, where (console | rule_log), reason, way_on
-  - {rule: check_error_model, match: "\\[check_error_model\\] STOP:", where: console,
+  - {rule: check_error_model, match: "^\\[check_error_model\\] STOP:", where: console,
      reason: "DADA2's error model did not converge",
      way_on: "Add the code from the stop text to amplicon.dada2.learn_errors.accept_unconverged, then run again"}
 failures:                                   # known failure signatures: match, where, cause, fix
@@ -30,3 +32,26 @@ failures:                                   # known failure signatures: match, w
      fix: "Set TMPDIR to at most 75 characters, then resume"}
 benign:                                     # console lines that look like problems but are not (regexes)
   - "^\\[FunFlux\\] telomere_units "
+
+# The command engine runs a program that is not Snakemake, such as an R script. Its launch block has no snakefile,
+# cores_key, sdm or exclusive_until_rule, the file needs step_lines as well, and a stage's finished_rule and a
+# stop's rule name a step. If one run goes through several levels, the stages with a finished_rule are those of the
+# level under way: until the run is finished, a step that only an earlier level finished leaves its stage pending.
+# So does a file from before the run, which is how a stage without a finished_rule tells its output from old ones.
+# Where a file's name holds the level, write {level} in done_when: until the run is finished, it stands for the level
+# under way (in upper or lower case), so that an earlier level's report does not pass for one still being built.
+# To use it, put these two blocks, uncommented, in place of the launch block above:
+# launch:
+#   engine: command
+#   command: [Rscript, scripts/run_multi_tax_levels.R, "{config}"]   # "{config}" (quoted): the run config's path, once
+#   output_dir_key: output.dir     # dotted key in the run config (required); an empty value there is the repository,
+#                                  # which the preflight refuses: each run needs an output folder of its own
+#   input_dir_keys: [input.counts_path]   # dotted keys of the input files or folders in the run config, and of its databases
+#   lock_glob: "*.lock"            # optional: folders under the output folder that mean a run holds it
+# step_lines:                      # one capture group each (the step's name unless said), except stopped
+#   started: "^== Step (\\S+) started$"
+#   finished: "^== Step (\\S+) finished \\("
+#   failed: "^== Step (\\S+) failed \\("
+#   log: "^Its output is in (.+)$"                                   # the group: the failed step's output file
+#   level: "^Running full pipeline for taxonomic level '([^']+)'"    # optional: the group is the level
+#   stopped: "stopped by Ctrl\\+C or kill"                           # optional: printed when told to stop

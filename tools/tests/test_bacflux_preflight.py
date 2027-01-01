@@ -17,19 +17,20 @@ COMMON = (preflight.REPO_ROOT / "workflow/rules/shared/00_common.smk").read_text
 
 @pytest.fixture
 def databases(tmp_path):
-    """The five databases as empty files, complete by the preflight's own list, with a BLAST database in two
-    volumes. Returns the directories block of a run config that points at them."""
+    """The five databases as tiny files, complete by the preflight's own list, with a BLAST database in two
+    volumes. The files hold a word each, because the preflight warns about an empty one. Returns the directories
+    block of a run config that points at them."""
     directories = {}
     for key, _, files in preflight.DATABASES:
         folder = tmp_path / "db" / key.split(".")[1]
         for name in files:
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
-            (folder / name).touch()
+            (folder / name).write_text("data")
         directories[key.split(".")[1]] = str(folder)
     blast = tmp_path / "db" / "blast_db"
     (blast / "core_nt.nal").write_text('TITLE Core nucleotide\nDBLIST "core_nt.00" "core_nt.01"\n')
-    (blast / "core_nt.00.nsq").touch()
-    (blast / "core_nt.01.nsq").touch()
+    (blast / "core_nt.00.nsq").write_text("data")
+    (blast / "core_nt.01.nsq").write_text("data")
     directories["output_dir"] = str(tmp_path / "out")
     return directories
 
@@ -71,7 +72,7 @@ def test_each_missing_marker_file_fails_its_database(databases, tmp_path, key, n
         path.unlink()
         check = by_name(preflight.database_checks({"directories": databases}))[name]
         assert check.status == FAIL and marker in check.message
-        path.touch()
+        path.write_text("data")
 
 
 def test_an_empty_config_lists_all_five_databases_as_missing():
@@ -86,7 +87,7 @@ def test_a_missing_blast_volume_fails(databases, tmp_path):
 
 
 def test_a_blast_database_in_one_volume_passes_and_another_name_fails(databases, tmp_path):
-    (tmp_path / "db/blast_db/nt_prok.nin").touch()
+    (tmp_path / "db/blast_db/nt_prok.nin").write_text("data")
     config = {"directories": databases, "parameters": {"nt_version": "nt_prok"}}
     assert by_name(preflight.database_checks(config))["BLAST volumes"].status == PASS
     config["parameters"]["nt_version"] = "nt"
